@@ -1,0 +1,196 @@
+<?php
+/**
+ * Application bootstrap: session, CSRF protection, formatting, auth, and flash helpers.
+ */
+
+declare(strict_types=1);
+
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/seed.php';
+require_once __DIR__ . '/cart_service.php';
+
+ensure_seeded_database();
+
+function e(?string $val): string
+{
+    return htmlspecialchars((string)$val, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+function format_vnd(float|int|string|null $amount): string
+{
+    return number_format((float)$amount, 0, ',', '.') . ' đ';
+}
+
+function format_qty(float|int|string|null $qty): string
+{
+    $num = (float)$qty;
+    if (abs($num - round($num)) < 0.0001) {
+        return (string)(int)round($num);
+    }
+    return rtrim(rtrim(number_format($num, 3, '.', ''), '0'), '.');
+}
+
+function format_oracle_date(?string $dateStr, string $outFormat = 'd/m/Y'): string
+{
+    if (!$dateStr) {
+        return '—';
+    }
+    $ts = strtotime($dateStr);
+    if ($ts === false) {
+        return e($dateStr);
+    }
+    return date($outFormat, $ts);
+}
+
+function csrf_token(): string
+{
+    if (empty($_SESSION['_csrf_token'])) {
+        $_SESSION['_csrf_token'] = bin2hex(random_bytes(32));
+    }
+    return $_SESSION['_csrf_token'];
+}
+
+function csrf_field(): string
+{
+    return '<input type="hidden" name="csrf_token" value="' . e(csrf_token()) . '">';
+}
+
+function verify_csrf(): void
+{
+    $token = $_POST['csrf_token'] ?? '';
+    if (!is_string($token) || !hash_equals(csrf_token(), $token)) {
+        http_response_code(403);
+        die('Phiên làm việc không hợp lệ (CSRF). Vui lòng tải lại trang và thử lại.');
+    }
+}
+
+function set_flash(string $type, string $message): void
+{
+    $_SESSION['_flashes'][] = ['type' => $type, 'message' => $message];
+}
+
+function get_flashes(): array
+{
+    $flashes = $_SESSION['_flashes'] ?? [];
+    unset($_SESSION['_flashes']);
+    return $flashes;
+}
+
+function redirect(string $url): never
+{
+    header('Location: ' . $url);
+    exit;
+}
+
+function current_user(): ?array
+{
+    if (empty($_SESSION['user_id'])) {
+        return null;
+    }
+    static $cached = null;
+    if ($cached !== null && (int)$cached['ID'] === (int)$_SESSION['user_id']) {
+        return $cached;
+    }
+
+    $stmt = db()->prepare(
+        "SELECT ID, HO_TEN, EMAIL, SO_DIEN_THOAI, VAI_TRO, TRANG_THAI, NGAY_TAO
+         FROM NGUOI_DUNG WHERE ID = :id"
+    );
+    $stmt->execute([':id' => (int)$_SESSION['user_id']]);
+    $user = $stmt->fetch();
+    if (!$user || $user['TRANG_THAI'] !== 'HOAT_DONG') {
+        unset($_SESSION['user_id']);
+        return null;
+    }
+    $cached = $user;
+    return $cached;
+}
+
+function is_logged_in(): bool
+{
+    return current_user() !== null;
+}
+
+function is_admin_or_supplier(?array $user = null): bool
+{
+    $user = $user ?? current_user();
+    return $user !== null && in_array($user['VAI_TRO'], ['QUAN_TRI', 'NHA_CUNG_CAP'], true);
+}
+
+function require_login(string $redirectTo = 'login.php'): array
+{
+    $user = current_user();
+    if (!$user) {
+        set_flash('warning', 'Vui lòng đăng nhập để tiếp tục.');
+        redirect($redirectTo);
+    }
+    return $user;
+}
+
+function login_user(int $userId): void
+{
+    session_regenerate_id(true);
+    $_SESSION['user_id'] = $userId;
+    merge_guest_cart_into_db($userId);
+}
+
+function logout_user(): void
+{
+    unset($_SESSION['user_id']);
+    session_regenerate_id(true);
+}
+
+function order_status_meta(string $status): array
+{
+    return match ($status) {
+        'CHO_XAC_NHAN' => ['label' => 'Chờ xác nhận', 'class' => 'badge-warning'],
+        'DA_XAC_NHAN'  => ['label' => 'Đã xác nhận', 'class' => 'badge-info'],
+        'DANG_GIAO'    => ['label' => 'Đang giao hàng', 'class' => 'badge-primary'],
+        'DA_GIAO'      => ['label' => 'Đã giao thành công', 'class' => 'badge-success'],
+        'DA_HUY'       => ['label' => 'Đã hủy', 'class' => 'badge-danger'],
+        default        => ['label' => $status, 'class' => 'badge-secondary'],
+    };
+}
+
+function payment_method_label(string $method): string
+{
+    return match ($method) {
+        'TIEN_MAT'     => 'Thanh toán khi nhận hàng (COD)',
+        'CHUYEN_KHOAN' => 'Chuyển khoản ngân hàng',
+        'ONLINE'       => 'Thanh toán trực tuyến (QR / Ví)',
+        default        => $method,
+    };
+}
+
+function payment_status_meta(string $status): array
+{
+    return match ($status) {
+        'CHO_THANH_TOAN' => ['label' => 'Chờ thanh toán', 'class' => 'badge-warning'],
+        'DA_THANH_TOAN'  => ['label' => 'Đã thanh toán', 'class' => 'badge-success'],
+        'THAT_BAI'       => ['label' => 'Thất bại', 'class' => 'badge-danger'],
+        default          => ['label' => $status, 'class' => 'badge-secondary'],
+    };
+}
+
+function shipping_status_meta(string $status): array
+{
+    return match ($status) {
+        'CHO_LAY_HANG' => ['label' => 'Chờ lấy hàng', 'class' => 'badge-warning'],
+        'DANG_GIAO'    => ['label' => 'Đang vận chuyển', 'class' => 'badge-primary'],
+        'DA_GIAO'      => ['label' => 'Đã giao tận nơi', 'class' => 'badge-success'],
+        'THAT_BAI'     => ['label' => 'Giao thất bại', 'class' => 'badge-danger'],
+        default        => ['label' => $status, 'class' => 'badge-secondary'],
+    };
+}
+
+function compute_shipping_fee(float $subtotal): float
+{
+    if ($subtotal <= 0) {
+        return 0.0;
+    }
+    return $subtotal >= 300000 ? 0.0 : 25000.0;
+}
