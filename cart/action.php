@@ -5,13 +5,13 @@
 
 declare(strict_types=1);
 
-require_once __DIR__ . '/includes/bootstrap.php';
+require_once __DIR__ . '/../includes/bootstrap.php';
 
 $isAjax = !empty($_SERVER['HTTP_X_REQUESTED_WITH'])
     && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    redirect('cart.php');
+    redirect('/cart/index.php');
 }
 
 verify_csrf();
@@ -19,9 +19,9 @@ verify_csrf();
 $action = $_POST['action'] ?? 'add';
 $productId = (int)($_POST['product_id'] ?? 0);
 $qty = (float)($_POST['quantity'] ?? 1);
-$returnUrl = $_POST['return_url'] ?? 'cart.php';
+$returnUrl = $_POST['return_url'] ?? '/cart/index.php';
 if (!is_string($returnUrl) || str_contains($returnUrl, '://') || str_starts_with($returnUrl, '//')) {
-    $returnUrl = 'cart.php';
+    $returnUrl = '/cart/index.php';
 }
 
 $result = match ($action) {

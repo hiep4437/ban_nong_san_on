@@ -5,10 +5,10 @@
 
 declare(strict_types=1);
 
-require_once __DIR__ . '/includes/bootstrap.php';
+require_once __DIR__ . '/../includes/bootstrap.php';
 
 if (is_logged_in()) {
-    redirect('index.php');
+    redirect('/index.php');
 }
 
 $error = '';
@@ -52,14 +52,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $newUserId = db_last_insert_id($pdo, 'NGUOI_DUNG');
             login_user($newUserId);
             set_flash('success', 'Đăng ký tài khoản thành công!');
-            redirect('index.php');
+            redirect('/index.php');
         }
     }
 }
 
 $pageTitle = 'Đăng ký — Nông Sản Xanh';
 $activeNav = 'register';
-require __DIR__ . '/includes/header.php';
+require __DIR__ . '/../includes/header.php';
 ?>
 
 <div class="container section auth-wrap">
@@ -96,8 +96,8 @@ require __DIR__ . '/includes/header.php';
             <button type="submit" class="btn btn-primary btn-block btn-lg">Đăng ký</button>
         </form>
 
-        <p class="auth-switch">Đã có tài khoản? <a href="login.php">Đăng nhập</a></p>
+        <p class="auth-switch">Đã có tài khoản? <a href="/auth/login.php">Đăng nhập</a></p>
     </div>
 </div>
 
-<?php require __DIR__ . '/includes/footer.php'; ?>
+<?php require __DIR__ . '/../includes/footer.php'; ?>

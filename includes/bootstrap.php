@@ -5,6 +5,9 @@
 
 declare(strict_types=1);
 
+ini_set('default_charset', 'UTF-8');
+header('Content-Type: text/html; charset=UTF-8');
+
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
@@ -20,9 +23,102 @@ function e(?string $val): string
     return htmlspecialchars((string)$val, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
+function public_asset_path(?string $path): string
+{
+    $path = trim((string)$path);
+    if ($path === '') return '';
+    if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://')) return $path;
+    if (str_starts_with($path, '/')) return $path;
+    return '/' . ltrim($path, '/');
+}
+
 function format_vnd(float|int|string|null $amount): string
 {
     return number_format((float)$amount, 0, ',', '.') . ' đ';
+}
+
+function product_image_extension(string $mimeType): ?string
+{
+    return match ($mimeType) {
+        'image/jpeg' => 'jpg',
+        'image/png' => 'png',
+        'image/webp' => 'webp',
+        'image/gif' => 'gif',
+        default => null,
+    };
+}
+
+function save_product_upload(array $file): ?string
+{
+    if (($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+        return null;
+    }
+    if (($file['error'] ?? UPLOAD_ERR_PARTIAL) !== UPLOAD_ERR_OK) {
+        throw new RuntimeException('Tải ảnh thất bại. Vui lòng chọn lại file.');
+    }
+    if ((int)($file['size'] ?? 0) > 5 * 1024 * 1024) {
+        throw new RuntimeException('Ảnh đại diện không được vượt quá 5 MB.');
+    }
+
+    $tmp = (string)($file['tmp_name'] ?? '');
+    $finfo = new finfo(FILEINFO_MIME_TYPE);
+    $mime = $tmp !== '' ? $finfo->file($tmp) : false;
+    $extension = is_string($mime) ? product_image_extension($mime) : null;
+    if (!$extension) {
+        throw new RuntimeException('Chỉ hỗ trợ ảnh JPG, PNG, WEBP hoặc GIF.');
+    }
+
+    $uploadDir = dirname(__DIR__) . '/uploads/products';
+    if (!is_dir($uploadDir) && !mkdir($uploadDir, 0775, true) && !is_dir($uploadDir)) {
+        throw new RuntimeException('Không thể tạo thư mục lưu ảnh sản phẩm.');
+    }
+
+    $fileName = 'product-' . bin2hex(random_bytes(12)) . '.' . $extension;
+    if (!move_uploaded_file($tmp, $uploadDir . '/' . $fileName)) {
+        throw new RuntimeException('Không thể lưu ảnh sản phẩm.');
+    }
+    return 'uploads/products/' . $fileName;
+}
+
+function save_product_image_url(string $url): ?string
+{
+    $url = trim($url);
+    if ($url === '') {
+        return null;
+    }
+    if (str_starts_with($url, 'uploads/products/')) {
+        $localPath = dirname(__DIR__) . '/' . $url;
+        return is_file($localPath) ? $url : null;
+    }
+    if (!filter_var($url, FILTER_VALIDATE_URL) || !preg_match('/^https?:\/\//i', $url)) {
+        throw new RuntimeException('Đường dẫn ảnh phải là URL http/https hoặc ảnh đã tải lên.');
+    }
+
+    $context = stream_context_create([
+        'http' => ['timeout' => 20, 'user_agent' => 'NongSanXanh/1.0'],
+        'ssl' => ['verify_peer' => true, 'verify_peer_name' => true],
+    ]);
+    $contents = @file_get_contents($url, false, $context);
+    if ($contents === false) {
+        throw new RuntimeException('Không thể tải ảnh từ URL này.');
+    }
+
+    $finfo = new finfo(FILEINFO_MIME_TYPE);
+    $mime = $finfo->buffer($contents);
+    $extension = is_string($mime) ? product_image_extension($mime) : null;
+    if (!$extension) {
+        throw new RuntimeException('URL không trỏ đến ảnh JPG, PNG, WEBP hoặc GIF.');
+    }
+
+    $uploadDir = dirname(__DIR__) . '/uploads/products';
+    if (!is_dir($uploadDir) && !mkdir($uploadDir, 0775, true) && !is_dir($uploadDir)) {
+        throw new RuntimeException('Không thể tạo thư mục lưu ảnh sản phẩm.');
+    }
+    $fileName = 'product-' . bin2hex(random_bytes(12)) . '.' . $extension;
+    if (!file_put_contents($uploadDir . '/' . $fileName, $contents)) {
+        throw new RuntimeException('Không thể lưu ảnh sản phẩm.');
+    }
+    return 'uploads/products/' . $fileName;
 }
 
 function format_qty(float|int|string|null $qty): string
@@ -121,7 +217,7 @@ function is_admin_or_supplier(?array $user = null): bool
     return $user !== null && in_array($user['VAI_TRO'], ['QUAN_TRI', 'NHA_CUNG_CAP'], true);
 }
 
-function require_login(string $redirectTo = 'login.php'): array
+function require_login(string $redirectTo = '/auth/login.php'): array
 {
     $user = current_user();
     if (!$user) {
@@ -144,6 +240,41 @@ function logout_user(): void
     session_regenerate_id(true);
 }
 
+function db_value_label(string $value): string
+{
+    $value = trim($value);
+    if ($value === '') {
+        return 'Chưa cập nhật';
+    }
+
+    return match ($value) {
+        'QUAN_TRI' => 'Quản trị viên',
+        'NHA_CUNG_CAP' => 'Nhà cung cấp',
+        'KHACH_HANG' => 'Khách hàng',
+        'HOAT_DONG' => 'Hoạt động',
+        'KHOA' => 'Đã khóa',
+        'NGUNG_HOAT_DONG' => 'Ngừng hoạt động',
+        'DANG_BAN' => 'Đang bán',
+        'NGUNG_BAN' => 'Ngừng bán',
+        'CHO_XAC_NHAN' => 'Chờ xác nhận',
+        'DA_XAC_NHAN' => 'Đã xác nhận',
+        'DANG_GIAO' => 'Đang giao hàng',
+        'DA_GIAO' => 'Đã giao hàng',
+        'DA_HUY' => 'Đã hủy',
+        'CHO_THANH_TOAN' => 'Chờ thanh toán',
+        'DA_THANH_TOAN' => 'Đã thanh toán',
+        'CHO_LAY_HANG' => 'Chờ lấy hàng',
+        'THAT_BAI' => 'Thất bại',
+        'TIEN_MAT' => 'Thanh toán khi nhận hàng (COD)',
+        'CHUYEN_KHOAN', 'ONLINE' => 'Chuyển khoản ngân hàng / QR',
+        default => mb_convert_case(
+            str_replace('_', ' ', mb_strtolower($value, 'UTF-8')),
+            MB_CASE_TITLE,
+            'UTF-8'
+        ),
+    };
+}
+
 function order_status_meta(string $status): array
 {
     return match ($status) {
@@ -152,7 +283,7 @@ function order_status_meta(string $status): array
         'DANG_GIAO'    => ['label' => 'Đang giao hàng', 'class' => 'badge-primary'],
         'DA_GIAO'      => ['label' => 'Đã giao thành công', 'class' => 'badge-success'],
         'DA_HUY'       => ['label' => 'Đã hủy', 'class' => 'badge-danger'],
-        default        => ['label' => $status, 'class' => 'badge-secondary'],
+        default        => ['label' => db_value_label($status), 'class' => 'badge-secondary'],
     };
 }
 
@@ -160,9 +291,9 @@ function payment_method_label(string $method): string
 {
     return match ($method) {
         'TIEN_MAT'     => 'Thanh toán khi nhận hàng (COD)',
-        'CHUYEN_KHOAN' => 'Chuyển khoản ngân hàng',
-        'ONLINE'       => 'Thanh toán trực tuyến (QR / Ví)',
-        default        => $method,
+        'CHUYEN_KHOAN', 'ONLINE'
+                       => 'Chuyển khoản ngân hàng / QR',
+        default        => db_value_label($method),
     };
 }
 
@@ -172,7 +303,7 @@ function payment_status_meta(string $status): array
         'CHO_THANH_TOAN' => ['label' => 'Chờ thanh toán', 'class' => 'badge-warning'],
         'DA_THANH_TOAN'  => ['label' => 'Đã thanh toán', 'class' => 'badge-success'],
         'THAT_BAI'       => ['label' => 'Thất bại', 'class' => 'badge-danger'],
-        default          => ['label' => $status, 'class' => 'badge-secondary'],
+        default          => ['label' => db_value_label($status), 'class' => 'badge-secondary'],
     };
 }
 
@@ -183,7 +314,7 @@ function shipping_status_meta(string $status): array
         'DANG_GIAO'    => ['label' => 'Đang vận chuyển', 'class' => 'badge-primary'],
         'DA_GIAO'      => ['label' => 'Đã giao tận nơi', 'class' => 'badge-success'],
         'THAT_BAI'     => ['label' => 'Giao thất bại', 'class' => 'badge-danger'],
-        default        => ['label' => $status, 'class' => 'badge-secondary'],
+        default        => ['label' => db_value_label($status), 'class' => 'badge-secondary'],
     };
 }
 

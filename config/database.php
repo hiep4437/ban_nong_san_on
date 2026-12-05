@@ -1,7 +1,7 @@
 <?php
 /**
  * Oracle Database configuration & PDO_ODBC connection helper.
- * Connects to Oracle PDB FREEPDB1 with schema blt_bannongsan.
+ * Connects to Oracle PDB FREEPDB1 with schema raucu.
  */
 
 declare(strict_types=1);
@@ -10,8 +10,8 @@ define('DB_DRIVER', 'Oracle in OraDB23Home1');
 define('DB_HOST', 'localhost');
 define('DB_PORT', '1521');
 define('DB_SERVICE', 'FREEPDB1');
-define('DB_USER', 'blt_bannongsan');
-define('DB_PASS', '4437');
+define('DB_USER', 'raucu');
+define('DB_PASS', '1234');
 
 /**
  * Returns a shared PDO connection to Oracle via ODBC (UTF-8).
@@ -30,6 +30,7 @@ function db(): PDO
     }
 
     putenv('NLS_LANG=AMERICAN_AMERICA.AL32UTF8');
+    $_ENV['NLS_LANG'] = 'AMERICAN_AMERICA.AL32UTF8';
 
     $dbq = sprintf('//%s:%s/%s', DB_HOST, DB_PORT, DB_SERVICE);
     $dsn = sprintf(

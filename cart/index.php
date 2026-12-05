@@ -5,7 +5,7 @@
 
 declare(strict_types=1);
 
-require_once __DIR__ . '/includes/bootstrap.php';
+require_once __DIR__ . '/../includes/bootstrap.php';
 
 $items = cart_get_items();
 $subtotal = 0.0;
@@ -17,21 +17,21 @@ $total = $subtotal + $shipping;
 
 $pageTitle = 'Giỏ hàng — Nông Sản Xanh';
 $activeNav = 'cart';
-require __DIR__ . '/includes/header.php';
+require __DIR__ . '/../includes/header.php';
 ?>
 
 <div class="container section">
     <div class="page-head">
-        <h1>🛒 Giỏ hàng của bạn</h1>
-        <a href="index.php" class="btn btn-outline">← Tiếp tục mua sắm</a>
+        <h1><i class="fa-solid fa-cart-shopping"></i> Giỏ hàng của bạn</h1>
+        <a href="/catalog/index.php" class="btn btn-outline">← Tiếp tục mua sắm</a>
     </div>
 
     <?php if (empty($items)): ?>
         <div class="empty-state">
-            <div class="empty-icon">🧺</div>
+            <div class="empty-icon"><i class="fa-solid fa-basket-shopping"></i></div>
             <h3>Giỏ hàng đang trống</h3>
             <p>Hãy chọn những loại rau củ, trái cây tươi ngon cho gia đình bạn.</p>
-            <a href="index.php" class="btn btn-primary">Khám phá nông sản ngay</a>
+            <a href="/catalog/index.php" class="btn btn-primary">Khám phá nông sản ngay</a>
         </div>
     <?php else: ?>
         <div class="cart-layout">
@@ -49,36 +49,36 @@ require __DIR__ . '/includes/header.php';
                         </thead>
                         <tbody>
                             <?php foreach ($items as $it): ?>
-                                <?php $img = $it['ANH_URL'] ?: 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=400&q=80'; ?>
+                                <?php $img = public_asset_path($it['ANH_URL'] ?: 'uploads/products/product-05.jpg'); ?>
                                 <tr>
                                     <td>
                                         <div class="cart-prod">
                                             <img src="<?= e($img) ?>" alt="<?= e($it['TEN']) ?>">
                                             <div>
-                                                <a href="product.php?id=<?= (int)$it['ID'] ?>"><strong><?= e($it['TEN']) ?></strong></a>
+                                                <a href="/catalog/product.php?id=<?= (int)$it['ID'] ?>"><strong><?= e($it['TEN']) ?></strong></a>
                                                 <div class="muted small"><?= e($it['TEN_NHA_CUNG_CAP']) ?> • Còn <?= format_qty($it['TON_KHO']) ?> <?= e($it['DON_VI']) ?></div>
                                             </div>
                                         </div>
                                     </td>
                                     <td><?= format_vnd($it['GIA_BAN']) ?><div class="muted small">/ <?= e($it['DON_VI']) ?></div></td>
                                     <td>
-                                        <form method="post" action="cart_action.php" class="inline-qty-form">
+                                        <form method="post" action="/cart/action.php" class="inline-qty-form">
                                             <?= csrf_field() ?>
                                             <input type="hidden" name="action" value="update">
                                             <input type="hidden" name="product_id" value="<?= (int)$it['ID'] ?>">
-                                            <input type="hidden" name="return_url" value="cart.php">
+                                            <input type="hidden" name="return_url" value="/cart/index.php">
                                             <input type="number" name="quantity" value="<?= e(format_qty($it['SO_LUONG'])) ?>" min="1" max="<?= max(1, (int)$it['TON_KHO']) ?>" step="1">
                                             <button type="submit" class="btn btn-sm btn-outline">Cập nhật</button>
                                         </form>
                                     </td>
                                     <td><strong><?= format_vnd($it['THANH_TIEN']) ?></strong></td>
                                     <td>
-                                        <form method="post" action="cart_action.php">
+                                        <form method="post" action="/cart/action.php">
                                             <?= csrf_field() ?>
                                             <input type="hidden" name="action" value="remove">
                                             <input type="hidden" name="product_id" value="<?= (int)$it['ID'] ?>">
-                                            <input type="hidden" name="return_url" value="cart.php">
-                                            <button type="submit" class="btn btn-sm btn-danger-ghost" title="Xóa">✕</button>
+                                            <input type="hidden" name="return_url" value="/cart/index.php">
+                                            <button type="submit" class="btn btn-sm btn-danger-ghost" title="Xóa"><i class="fa-solid fa-xmark"></i></button>
                                         </form>
                                     </td>
                                 </tr>
@@ -110,9 +110,9 @@ require __DIR__ . '/includes/header.php';
                 </div>
 
                 <?php if (is_logged_in()): ?>
-                    <a href="checkout.php" class="btn btn-primary btn-block btn-lg">Tiến hành đặt hàng</a>
+                    <a href="/checkout/index.php" class="btn btn-primary btn-block btn-lg">Tiến hành đặt hàng</a>
                 <?php else: ?>
-                    <a href="login.php?next=checkout.php" class="btn btn-primary btn-block btn-lg">Đăng nhập để đặt hàng</a>
+                    <a href="/auth/login.php?next=/checkout/index.php" class="btn btn-primary btn-block btn-lg">Đăng nhập để đặt hàng</a>
                     <p class="muted small text-center mt-2">Giỏ hàng của bạn sẽ được giữ nguyên sau khi đăng nhập.</p>
                 <?php endif; ?>
             </aside>
@@ -120,4 +120,4 @@ require __DIR__ . '/includes/header.php';
     <?php endif; ?>
 </div>
 
-<?php require __DIR__ . '/includes/footer.php'; ?>
+<?php require __DIR__ . '/../includes/footer.php'; ?>

@@ -5,9 +5,9 @@
 
 declare(strict_types=1);
 
-require_once __DIR__ . '/includes/bootstrap.php';
+require_once __DIR__ . '/../includes/bootstrap.php';
 
-$user = require_login('login.php?next=orders.php');
+$user = require_login('/auth/login.php?next=/orders/index.php');
 $pdo = db();
 $uid = (int)$user['ID'];
 
@@ -69,7 +69,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'cance
     } catch (Throwable $e) {
         set_flash('danger', $e->getMessage());
     }
-    redirect('orders.php');
+    redirect('/orders/index.php');
 }
 
 $ordersStmt = $pdo->prepare(
@@ -107,21 +107,21 @@ if (!empty($orders)) {
 $highlightId = (int)($_GET['highlight'] ?? 0);
 $pageTitle = 'Đơn hàng của tôi — Nông Sản Xanh';
 $activeNav = 'orders';
-require __DIR__ . '/includes/header.php';
+require __DIR__ . '/../includes/header.php';
 ?>
 
 <div class="container section">
     <div class="page-head">
-        <h1>📋 Đơn hàng của tôi</h1>
-        <a href="index.php" class="btn btn-outline">Tiếp tục mua sắm</a>
+        <h1><i class="fa-solid fa-list-check"></i> Đơn hàng của tôi</h1>
+        <a href="/catalog/index.php" class="btn btn-outline">Tiếp tục mua sắm</a>
     </div>
 
     <?php if (empty($orders)): ?>
         <div class="empty-state">
-            <div class="empty-icon">📦</div>
+            <div class="empty-icon"><i class="fa-solid fa-box-open"></i></div>
             <h3>Bạn chưa có đơn hàng nào</h3>
             <p>Hãy đặt những sản phẩm nông sản sạch đầu tiên ngay hôm nay!</p>
-            <a href="index.php" class="btn btn-primary">Mua sắm ngay</a>
+            <a href="/catalog/index.php" class="btn btn-primary">Mua sắm ngay</a>
         </div>
     <?php else: ?>
         <div class="orders-stack">
@@ -176,7 +176,7 @@ require __DIR__ . '/includes/header.php';
                             <tbody>
                                 <?php foreach ($oItems as $it): ?>
                                     <tr>
-                                        <td><a href="product.php?id=<?= (int)$it['SAN_PHAM_ID'] ?>"><?= e($it['TEN_SAN_PHAM']) ?></a></td>
+                                        <td><a href="/catalog/product.php?id=<?= (int)$it['SAN_PHAM_ID'] ?>"><?= e($it['TEN_SAN_PHAM']) ?></a></td>
                                         <td><?= format_vnd($it['DON_GIA']) ?> / <?= e($it['DON_VI']) ?></td>
                                         <td><?= format_qty($it['SO_LUONG']) ?></td>
                                         <td><strong><?= format_vnd($it['THANH_TIEN']) ?></strong></td>
@@ -207,4 +207,4 @@ require __DIR__ . '/includes/header.php';
     <?php endif; ?>
 </div>
 
-<?php require __DIR__ . '/includes/footer.php'; ?>
+<?php require __DIR__ . '/../includes/footer.php'; ?>

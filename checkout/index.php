@@ -6,15 +6,68 @@
 
 declare(strict_types=1);
 
-require_once __DIR__ . '/includes/bootstrap.php';
+require_once __DIR__ . '/../includes/bootstrap.php';
 
-$user = require_login('login.php?next=checkout.php');
+$user = require_login('/auth/login.php?next=/checkout/index.php');
 $pdo = db();
 
+$pendingPayment = null;
+$pendingPaymentId = (int)($_GET['payment_confirm'] ?? 0);
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'confirm_payment') {
+    verify_csrf();
+    $orderId = (int)($_POST['order_id'] ?? 0);
+
+    try {
+        db_transaction(function (PDO $pdo) use ($user, $orderId): void {
+            $stmt = $pdo->prepare(
+                "SELECT tt.ID
+                 FROM THANH_TOAN tt
+                 JOIN DON_HANG dh ON dh.ID = tt.DON_HANG_ID
+                 WHERE tt.DON_HANG_ID = :id
+                   AND dh.NGUOI_DUNG_ID = :uid
+                   AND tt.PHUONG_THUC IN ('CHUYEN_KHOAN', 'ONLINE')"
+            );
+            $stmt->execute([':id' => $orderId, ':uid' => (int)$user['ID']]);
+            if (!$stmt->fetch()) {
+                throw new RuntimeException('Không tìm thấy đơn hàng chờ thanh toán chuyển khoản.');
+            }
+
+            $pdo->prepare(
+                "UPDATE THANH_TOAN
+                 SET TRANG_THAI = 'CHO_THANH_TOAN'
+                 WHERE DON_HANG_ID = :id"
+            )->execute([':id' => $orderId]);
+        });
+        unset($_SESSION['_pending_payment']);
+        set_flash('info', "Đã ghi nhận bạn đã chuyển khoản cho đơn hàng #{$orderId}. Trạng thái thanh toán đang chờ người có quyền xác nhận.");
+        redirect('/orders/index.php?highlight=' . $orderId);
+    } catch (Throwable $e) {
+        set_flash('danger', $e->getMessage());
+        redirect('/checkout/index.php?payment_confirm=' . $orderId);
+    }
+}
+
+if ($pendingPaymentId > 0) {
+    $stmt = $pdo->prepare(
+        "SELECT dh.ID, dh.TONG_TIEN, tt.PHUONG_THUC, tt.TRANG_THAI
+         FROM DON_HANG dh
+         JOIN THANH_TOAN tt ON tt.DON_HANG_ID = dh.ID
+         WHERE dh.ID = :id AND dh.NGUOI_DUNG_ID = :uid"
+    );
+    $stmt->execute([':id' => $pendingPaymentId, ':uid' => (int)$user['ID']]);
+    $paymentOrder = $stmt->fetch();
+    if ($paymentOrder && in_array((string)$paymentOrder['PHUONG_THUC'], ['CHUYEN_KHOAN', 'ONLINE'], true)) {
+        $pendingPayment = $paymentOrder;
+    } else {
+        redirect('/orders/index.php?highlight=' . $pendingPaymentId);
+    }
+}
+
 $items = cart_get_items();
-if (empty($items)) {
+if (empty($items) && $pendingPayment === null) {
     set_flash('warning', 'Giỏ hàng đang trống. Vui lòng chọn sản phẩm trước khi thanh toán.');
-    redirect('index.php');
+    redirect('/catalog/index.php');
 }
 
 $addrStmt = $pdo->prepare('SELECT * FROM DIA_CHI WHERE NGUOI_DUNG_ID = :uid ORDER BY MAC_DINH DESC, ID DESC');
@@ -37,6 +90,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $paymentMethod = (string)($_POST['payment_method'] ?? 'TIEN_MAT');
     if (!in_array($paymentMethod, ['TIEN_MAT', 'CHUYEN_KHOAN', 'ONLINE'], true)) {
         $paymentMethod = 'TIEN_MAT';
+    }
+    if ($paymentMethod === 'ONLINE') {
+        $paymentMethod = 'CHUYEN_KHOAN';
     }
 
     try {
@@ -224,8 +280,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             return $newOrderId;
         });
 
+        if ($paymentMethod === 'CHUYEN_KHOAN') {
+            $_SESSION['_pending_payment'] = $orderId;
+            set_flash('success', "Đặt hàng thành công! Mã đơn hàng #{$orderId} đã được ghi nhận.");
+            redirect('/checkout/index.php?payment_confirm=' . $orderId);
+        }
         set_flash('success', "Đặt hàng thành công! Mã đơn hàng #{$orderId} đã được ghi nhận.");
-        redirect('orders.php?highlight=' . $orderId);
+        redirect('/orders/index.php?highlight=' . $orderId);
     } catch (Throwable $e) {
         $error = $e->getMessage();
     }
@@ -233,13 +294,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $pageTitle = 'Thanh toán — Nông Sản Xanh';
 $activeNav = 'cart';
-require __DIR__ . '/includes/header.php';
+require __DIR__ . '/../includes/header.php';
 ?>
 
 <div class="container section">
     <div class="page-head">
-        <h1>📦 Xác nhận &amp; Thanh toán</h1>
-        <a href="cart.php" class="btn btn-outline">← Quay lại giỏ hàng</a>
+        <h1><i class="fa-solid fa-box"></i> Xác nhận &amp; Thanh toán</h1>
+        <a href="/cart/index.php" class="btn btn-outline">← Quay lại giỏ hàng</a>
     </div>
 
     <?php if ($error !== ''): ?>
@@ -325,15 +386,8 @@ require __DIR__ . '/includes/header.php';
                     <label class="radio-card">
                         <input type="radio" name="payment_method" value="CHUYEN_KHOAN">
                         <div>
-                            <strong>Chuyển khoản ngân hàng</strong>
-                            <div class="muted">Hệ thống tạo mã giao dịch tham chiếu để đối soát nhanh.</div>
-                        </div>
-                    </label>
-                    <label class="radio-card">
-                        <input type="radio" name="payment_method" value="ONLINE">
-                        <div>
-                            <strong>Thanh toán trực tuyến (QR / Ví điện tử)</strong>
-                            <div class="muted">Xác nhận đơn ưu tiên đóng gói ngay tại kho lạnh.</div>
+                            <strong>Chuyển khoản ngân hàng / QR / Ví điện tử</strong>
+                            <div class="muted">Quét mã QR VietQR sau khi xác nhận đặt hàng.</div>
                         </div>
                     </label>
                 </div>
@@ -372,6 +426,50 @@ require __DIR__ . '/includes/header.php';
     </form>
 </div>
 
+<?php if ($pendingPayment !== null): ?>
+    <?php
+    $qrAmount = (int)round((float)$pendingPayment['TONG_TIEN']);
+    $qrDescription = 'Thanh toan don hang #' . (int)$pendingPayment['ID'];
+    $qrUrl = 'https://vietqr.app/img'
+        . '?acc=66662299999'
+        . '&bank=Techcombank'
+        . '&amount=' . $qrAmount
+        . '&des=' . rawurlencode($qrDescription)
+        . '&fullacc=true'
+        . '&holder=' . rawurlencode('DAM MINH GIANG')
+        . '&template=standee';
+    ?>
+    <div class="payment-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="payment-modal-title">
+        <div class="payment-modal">
+            <div class="payment-modal-head">
+                <div>
+                    <span class="payment-kicker">Thanh toán đơn hàng</span>
+                    <h2 id="payment-modal-title">Quét mã QR VietQR</h2>
+                </div>
+                <strong class="payment-order">#<?= (int)$pendingPayment['ID'] ?></strong>
+            </div>
+            <div class="payment-modal-body">
+                <div class="payment-qr">
+                    <img src="<?= e($qrUrl) ?>" alt="Mã QR thanh toán đơn hàng #<?= (int)$pendingPayment['ID'] ?>">
+                </div>
+                <div class="payment-info">
+                    <p>Ngân hàng <strong>Techcombank</strong></p>
+                    <p>Số tài khoản <strong>66662299999</strong></p>
+                    <p>Chủ tài khoản <strong>DAM MINH GIANG</strong></p>
+                    <p>Nội dung <strong><?= e($qrDescription) ?></strong></p>
+                    <div class="payment-amount"><?= format_vnd($qrAmount) ?></div>
+                </div>
+            </div>
+            <form method="post" class="payment-modal-actions">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="confirm_payment">
+                <input type="hidden" name="order_id" value="<?= (int)$pendingPayment['ID'] ?>">
+                <button type="submit" class="btn btn-primary btn-block btn-lg">Xác nhận đã chuyển khoản</button>
+            </form>
+        </div>
+    </div>
+<?php endif; ?>
+
 <script>
 function toggleNewAddress(show) {
     const el = document.getElementById('new-address-fields');
@@ -379,4 +477,4 @@ function toggleNewAddress(show) {
 }
 </script>
 
-<?php require __DIR__ . '/includes/footer.php'; ?>
+<?php require __DIR__ . '/../includes/footer.php'; ?>

@@ -1,0 +1,66 @@
+<?php
+$rows = $pdo->query(
+"SELECT dh.*, nd.EMAIL, tt.PHUONG_THUC, tt.TRANG_THAI TT_TRANG_THAI,
+        vc.DON_VI_VAN_CHUYEN, vc.MA_VAN_DON, vc.TRANG_THAI VC_TRANG_THAI
+ FROM DON_HANG dh JOIN NGUOI_DUNG nd ON nd.ID=dh.NGUOI_DUNG_ID
+ LEFT JOIN THANH_TOAN tt ON tt.DON_HANG_ID=dh.ID
+ LEFT JOIN VAN_CHUYEN vc ON vc.DON_HANG_ID=dh.ID
+ ORDER BY dh.NGAY_DAT DESC,dh.ID DESC")->fetchAll();
+$q=mb_strtolower(trim((string)($_GET['q']??'')),'UTF-8');
+$filter=(string)($_GET['filter']??'');
+$payment=(string)($_GET['payment']??'');
+$shipping=(string)($_GET['shipping']??'');
+$rows=array_values(array_filter($rows,function($o)use($q,$filter,$payment,$shipping){
+    $hay=mb_strtolower((string)$o['ID'].' '.$o['TEN_NGUOI_NHAN'].' '.$o['SO_DIEN_THOAI_NHAN'].' '.$o['EMAIL'],'UTF-8');
+    return ($q===''||str_contains($hay,$q))
+        && ($filter===''||$o['TRANG_THAI']===$filter)
+        && ($payment===''||($o['TT_TRANG_THAI']??'')==$payment)
+        && ($shipping===''||($o['VC_TRANG_THAI']??'')==$shipping);
+}));
+$paging=admin_paginate($rows);
+?>
+<div class="card cms-card">
+    <div class="cms-toolbar"><div><h2>Quản lý đơn hàng</h2><p class="muted"><?= $paging['total'] ?> kết quả</p></div></div>
+    <?php admin_search_toolbar('orders','Tìm mã, khách hàng, email hoặc SĐT',[
+        'filter'=>['CHO_XAC_NHAN'=>'Chờ xác nhận','DA_XAC_NHAN'=>'Đã xác nhận','DANG_GIAO'=>'Đang giao','DA_GIAO'=>'Đã giao','DA_HUY'=>'Đã hủy'],
+        'payment'=>['CHO_THANH_TOAN'=>'Chờ thanh toán','DA_THANH_TOAN'=>'Đã thanh toán','THAT_BAI'=>'Thất bại'],
+        'shipping'=>['CHO_LAY_HANG'=>'Chờ lấy hàng','DANG_GIAO'=>'Đang giao','DA_GIAO'=>'Đã giao','THAT_BAI'=>'Thất bại'],
+    ]); ?>
+    <div class="table-responsive"><table class="table cms-table">
+        <thead><tr><th>Mã</th><th>Khách hàng</th><th>Tổng tiền</th><th>Trạng thái</th><th class="text-right">Thao tác</th></tr></thead>
+        <tbody>
+        <?php foreach($paging['items'] as $o): ?>
+            <tr>
+                <td><strong>#<?= (int)$o['ID'] ?></strong><div class="muted small"><?= format_oracle_date($o['NGAY_DAT'],'d/m/Y H:i') ?></div></td>
+                <td><strong><?= e($o['TEN_NGUOI_NHAN']) ?></strong><div class="muted small"><?= e($o['EMAIL']) ?></div></td>
+                <td><strong><?= format_vnd($o['TONG_TIEN']) ?></strong><div class="muted small"><?= e(payment_method_label((string)$o['PHUONG_THUC'])) ?></div></td>
+                <td>
+                    <?php $orderMeta = order_status_meta((string)$o['TRANG_THAI']); ?>
+                    <?php $paymentMeta = payment_status_meta((string)($o['TT_TRANG_THAI'] ?? '')); ?>
+                    <span class="badge <?= e($orderMeta['class']) ?>"><?= e($orderMeta['label']) ?></span>
+                    <div class="muted small">Thanh toán: <?= e($paymentMeta['label']) ?></div>
+                </td>
+                <td class="text-right"><button type="button" class="btn btn-sm btn-outline" data-modal-open="edit-order-<?= (int)$o['ID'] ?>">Cập nhật</button></td>
+            </tr>
+        <?php endforeach;?>
+        <?php if(!$paging['items']):?><tr><td colspan="5" class="muted">Không có dữ liệu phù hợp.</td></tr><?php endif;?>
+        </tbody>
+    </table></div>
+    <?php admin_pagination_links('orders',$paging['page'],$paging['pages']); ?>
+</div>
+<?php foreach($paging['items'] as $o): ?>
+<div class="cms-modal" id="edit-order-<?= (int)$o['ID'] ?>" aria-hidden="true">
+ <div class="cms-modal-dialog"><div class="cms-modal-header"><div><span class="cms-modal-kicker">Đơn hàng #<?= (int)$o['ID'] ?></span><h2>Cập nhật trạng thái</h2></div><button type="button" class="cms-modal-close" data-modal-close>&times;</button></div>
+ <form method="post" class="cms-modal-body"><?= csrf_field()?><input type="hidden" name="action" value="update_order"><input type="hidden" name="order_id" value="<?= (int)$o['ID'] ?>">
+  <div class="form-grid-2">
+   <div class="form-group"><label>Trạng thái đơn</label><select name="order_status"><?php foreach(['CHO_XAC_NHAN'=>'Chờ xác nhận','DA_XAC_NHAN'=>'Đã xác nhận','DANG_GIAO'=>'Đang giao','DA_GIAO'=>'Đã giao','DA_HUY'=>'Đã hủy'] as $v=>$l):?><option value="<?= $v?>" <?= $o['TRANG_THAI']===$v?'selected':''?>><?= $l?></option><?php endforeach;?></select></div>
+   <div class="form-group"><label>Thanh toán</label><select name="payment_status"><?php foreach(['CHO_THANH_TOAN'=>'Chờ thanh toán','DA_THANH_TOAN'=>'Đã thanh toán','THAT_BAI'=>'Thất bại'] as $v=>$l):?><option value="<?= $v?>" <?= ($o['TT_TRANG_THAI']??'')==$v?'selected':''?>><?= $l?></option><?php endforeach;?></select></div>
+   <div class="form-group"><label>Vận chuyển</label><select name="shipping_status"><?php foreach(['CHO_LAY_HANG'=>'Chờ lấy hàng','DANG_GIAO'=>'Đang giao','DA_GIAO'=>'Đã giao','THAT_BAI'=>'Thất bại'] as $v=>$l):?><option value="<?= $v?>" <?= ($o['VC_TRANG_THAI']??'')==$v?'selected':''?>><?= $l?></option><?php endforeach;?></select></div>
+   <div class="form-group"><label>Đơn vị vận chuyển</label><input type="text" name="carrier" value="<?= e($o['DON_VI_VAN_CHUYEN']) ?>"></div>
+   <div class="form-group form-full"><label>Mã vận đơn</label><input type="text" name="waybill" value="<?= e($o['MA_VAN_DON']) ?>"></div>
+  </div>
+  <div class="cms-modal-footer"><button type="button" class="btn btn-outline" data-modal-close>Hủy</button><button type="submit" class="btn btn-primary">Cập nhật</button></div>
+ </form>
+ </div>
+</div>
+<?php endforeach;?>

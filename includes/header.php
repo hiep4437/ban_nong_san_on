@@ -14,54 +14,104 @@ $flashes = get_flashes();
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="assets/css/style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+    <link rel="stylesheet" href="/assets/css/style.css">
 </head>
 <body>
 <header class="site-header">
     <div class="topbar">
         <div class="container topbar-inner">
-            <span>🌿 Nông sản chuẩn VietGAP &amp; Hữu cơ — Truy xuất lô thu hoạch minh bạch</span>
-            <span>🚚 Miễn phí giao hàng cho đơn từ 300.000đ</span>
+            <span><i class="fa-solid fa-leaf"></i> Nông sản chuẩn VietGAP &amp; Hữu cơ — Truy xuất lô thu hoạch minh bạch</span>
+            <span><i class="fa-solid fa-truck-fast"></i> Miễn phí giao hàng cho đơn từ 300.000đ</span>
         </div>
     </div>
     <nav class="navbar">
         <div class="container nav-inner">
-            <a href="index.php" class="brand">
-                <span class="brand-logo">🌱</span>
+            <a href="/index.php" class="brand">
+                <span class="brand-logo"><i class="fa-solid fa-seedling"></i></span>
                 <span>
                     <strong>Nông Sản Xanh</strong>
                     <small>Từ nông trại đến bàn ăn</small>
                 </span>
             </a>
 
-            <button class="nav-toggle" type="button" aria-label="Mở menu" onclick="document.querySelector('.nav-links').classList.toggle('open')">☰</button>
+            <button class="nav-toggle" type="button" aria-label="Mở menu" onclick="document.querySelector('.nav-links').classList.toggle('open')"><i class="fa-solid fa-bars"></i></button>
 
             <div class="nav-links">
-                <a href="index.php" class="<?= $activeNav === 'home' ? 'active' : '' ?>">Sản phẩm</a>
-                <?php if ($user): ?>
-                    <a href="orders.php" class="<?= $activeNav === 'orders' ? 'active' : '' ?>">Đơn hàng</a>
-                    <a href="profile.php" class="<?= $activeNav === 'profile' ? 'active' : '' ?>">Tài khoản</a>
-                    <?php if (is_admin_or_supplier($user)): ?>
-                        <a href="admin.php" class="<?= $activeNav === 'admin' ? 'active' : '' ?>">Quản lý</a>
-                    <?php endif; ?>
-                <?php endif; ?>
-                <a href="cart.php" class="cart-link <?= $activeNav === 'cart' ? 'active' : '' ?>">
-                    🛒 Giỏ hàng
+                <a href="/index.php" class="<?= $activeNav === 'home' ? 'active' : '' ?>">Sản phẩm</a>
+                <a href="/cart/index.php" class="cart-link <?= $activeNav === 'cart' ? 'active' : '' ?>">
+                    <i class="fa-solid fa-cart-shopping"></i> Giỏ hàng
                     <span class="cart-badge" id="nav-cart-count"><?= $cartCount ?></span>
                 </a>
                 <?php if ($user): ?>
-                    <div class="user-pill">
-                        <span>Xin chào, <strong><?= e($user['HO_TEN']) ?></strong></span>
-                        <a href="logout.php" class="btn btn-sm btn-outline">Đăng xuất</a>
+                    <div class="user-dropdown">
+                        <button type="button" class="user-dropdown-trigger" aria-expanded="false" aria-haspopup="menu">
+                            <span class="user-avatar"><i class="fa-solid fa-user"></i></span>
+                            <span class="user-dropdown-name">
+                                <small>Tài khoản</small>
+                                <strong><?= e($user['HO_TEN']) ?></strong>
+                            </span>
+                            <i class="fa-solid fa-chevron-down user-dropdown-chevron"></i>
+                        </button>
+                        <div class="user-dropdown-menu" role="menu">
+                            <a href="/profile/index.php" class="<?= $activeNav === 'profile' ? 'active' : '' ?>" role="menuitem">
+                                <i class="fa-regular fa-user"></i>
+                                <span>Thông tin tài khoản</span>
+                            </a>
+                            <a href="/orders/index.php" class="<?= $activeNav === 'orders' ? 'active' : '' ?>" role="menuitem">
+                                <i class="fa-solid fa-box"></i>
+                                <span>Đơn hàng của tôi</span>
+                            </a>
+                            <?php if (is_admin_or_supplier($user)): ?>
+                                <a href="/admin/index.php" class="<?= $activeNav === 'admin' ? 'active' : '' ?>" role="menuitem">
+                                    <i class="fa-solid fa-gauge-high"></i>
+                                    <span>Bảng điều khiển</span>
+                                </a>
+                            <?php endif; ?>
+                            <div class="user-dropdown-divider"></div>
+                            <a href="/auth/logout.php" class="user-dropdown-danger" role="menuitem">
+                                <i class="fa-solid fa-right-from-bracket"></i>
+                                <span>Đăng xuất</span>
+                            </a>
+                        </div>
                     </div>
                 <?php else: ?>
-                    <a href="login.php" class="btn btn-sm btn-outline <?= $activeNav === 'login' ? 'active' : '' ?>">Đăng nhập</a>
-                    <a href="register.php" class="btn btn-sm btn-primary">Đăng ký</a>
+                    <a href="/auth/login.php" class="btn btn-sm btn-outline <?= $activeNav === 'login' ? 'active' : '' ?>">Đăng nhập</a>
+                    <a href="/auth/register.php" class="btn btn-sm btn-primary">Đăng ký</a>
                 <?php endif; ?>
             </div>
         </div>
     </nav>
 </header>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var dropdown = document.querySelector('.user-dropdown');
+    if (!dropdown) return;
+
+    var trigger = dropdown.querySelector('.user-dropdown-trigger');
+    trigger.addEventListener('click', function (event) {
+        event.stopPropagation();
+        var isOpen = dropdown.classList.toggle('open');
+        trigger.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    });
+
+    document.addEventListener('click', function (event) {
+        if (!dropdown.contains(event.target)) {
+            dropdown.classList.remove('open');
+            trigger.setAttribute('aria-expanded', 'false');
+        }
+    });
+
+    document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape') {
+            dropdown.classList.remove('open');
+            trigger.setAttribute('aria-expanded', 'false');
+            trigger.focus();
+        }
+    });
+});
+</script>
 
 <main class="main-content">
     <?php if (!empty($flashes)): ?>

@@ -5,15 +5,15 @@
 
 declare(strict_types=1);
 
-require_once __DIR__ . '/includes/bootstrap.php';
+require_once __DIR__ . '/../includes/bootstrap.php';
 
 if (is_logged_in()) {
-    redirect('index.php');
+    redirect('/index.php');
 }
 
-$next = (string)($_GET['next'] ?? $_POST['next'] ?? 'index.php');
+$next = (string)($_GET['next'] ?? $_POST['next'] ?? '/index.php');
 if (str_contains($next, '://') || str_starts_with($next, '//')) {
-    $next = 'index.php';
+    $next = '/index.php';
 }
 
 $error = '';
@@ -47,7 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $pageTitle = 'Đăng nhập — Nông Sản Xanh';
 $activeNav = 'login';
-require __DIR__ . '/includes/header.php';
+require __DIR__ . '/../includes/header.php';
 ?>
 
 <div class="container section auth-wrap">
@@ -73,7 +73,7 @@ require __DIR__ . '/includes/header.php';
             <button type="submit" class="btn btn-primary btn-block btn-lg">Đăng nhập</button>
         </form>
 
-        <p class="auth-switch">Chưa có tài khoản? <a href="register.php">Đăng ký ngay</a></p>
+        <p class="auth-switch">Chưa có tài khoản? <a href="/auth/register.php">Đăng ký ngay</a></p>
 
         <div class="demo-box">
             <strong>Tài khoản trải nghiệm sẵn trong Oracle:</strong>
@@ -86,4 +86,4 @@ require __DIR__ . '/includes/header.php';
     </div>
 </div>
 
-<?php require __DIR__ . '/includes/footer.php'; ?>
+<?php require __DIR__ . '/../includes/footer.php'; ?>

@@ -5,9 +5,9 @@
 
 declare(strict_types=1);
 
-require_once __DIR__ . '/includes/bootstrap.php';
+require_once __DIR__ . '/../includes/bootstrap.php';
 
-$user = require_login('login.php?next=profile.php');
+$user = require_login('/auth/login.php?next=/profile/index.php');
 $pdo = db();
 $uid = (int)$user['ID'];
 
@@ -25,7 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ->execute([':ten' => $hoTen, ':sdt' => $sdt !== '' ? $sdt : null, ':id' => $uid]);
             set_flash('success', 'Đã cập nhật thông tin cá nhân.');
         }
-        redirect('profile.php');
+        redirect('/profile/index.php');
     }
 
     if ($action === 'add_address') {
@@ -55,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             });
             set_flash('success', 'Đã thêm địa chỉ mới.');
         }
-        redirect('profile.php');
+        redirect('/profile/index.php');
     }
 
     if ($action === 'set_default') {
@@ -65,7 +65,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->prepare("UPDATE DIA_CHI SET MAC_DINH = 'Y' WHERE ID = :id AND NGUOI_DUNG_ID = :uid")->execute([':id' => $addrId, ':uid' => $uid]);
         });
         set_flash('success', 'Đã đặt địa chỉ mặc định.');
-        redirect('profile.php');
+        redirect('/profile/index.php');
     }
 }
 
@@ -75,12 +75,12 @@ $addresses = $addrStmt->fetchAll();
 
 $pageTitle = 'Tài khoản — Nông Sản Xanh';
 $activeNav = 'profile';
-require __DIR__ . '/includes/header.php';
+require __DIR__ . '/../includes/header.php';
 ?>
 
 <div class="container section">
     <div class="page-head">
-        <h1>👤 Tài khoản của tôi</h1>
+        <h1><i class="fa-solid fa-user"></i> Tài khoản của tôi</h1>
     </div>
 
     <div class="profile-grid">
@@ -95,7 +95,7 @@ require __DIR__ . '/includes/header.php';
                 </div>
                 <div class="form-group">
                     <label>Vai trò</label>
-                    <input type="text" value="<?= e($user['VAI_TRO']) ?>" disabled>
+                    <input type="text" value="<?= e(db_value_label((string)$user['VAI_TRO'])) ?>" disabled>
                 </div>
                 <div class="form-group">
                     <label for="ho_ten">Họ và tên</label>
@@ -177,4 +177,4 @@ require __DIR__ . '/includes/header.php';
     </div>
 </div>
 
-<?php require __DIR__ . '/includes/footer.php'; ?>
+<?php require __DIR__ . '/../includes/footer.php'; ?>

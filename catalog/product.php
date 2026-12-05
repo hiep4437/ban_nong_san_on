@@ -5,18 +5,18 @@
 
 declare(strict_types=1);
 
-require_once __DIR__ . '/includes/bootstrap.php';
+require_once __DIR__ . '/../includes/bootstrap.php';
 
 $pdo = db();
 $id = (int)($_GET['id'] ?? 0);
 if ($id <= 0) {
-    redirect('index.php');
+    redirect('/catalog/index.php');
 }
 
 // Handle review submission
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['form_type'] ?? '') === 'review') {
     verify_csrf();
-    $user = require_login('login.php');
+    $user = require_login('/auth/login.php');
     $rating = max(1, min(5, (int)($_POST['so_sao'] ?? 5)));
     $content = trim((string)($_POST['noi_dung'] ?? ''));
 
@@ -33,7 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['form_type'] ?? '') === 're
             ->execute([':uid' => (int)$user['ID'], ':spid' => $id, ':sao' => $rating, ':nd' => $content]);
         set_flash('success', 'Cảm ơn bạn đã gửi đánh giá sản phẩm!');
     }
-    redirect('product.php?id=' . $id . '#reviews');
+    redirect('/catalog/product.php?id=' . $id . '#reviews');
 }
 
 $stmt = $pdo->prepare(
@@ -50,7 +50,7 @@ $product = $stmt->fetch();
 
 if (!$product) {
     set_flash('danger', 'Không tìm thấy sản phẩm.');
-    redirect('index.php');
+    redirect('/catalog/index.php');
 }
 
 $imgStmt = $pdo->prepare(
@@ -58,7 +58,7 @@ $imgStmt = $pdo->prepare(
 );
 $imgStmt->execute([':id' => $id]);
 $images = $imgStmt->fetchAll();
-$mainImg = $images[0]['DUONG_DAN'] ?? 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=900&q=80';
+$mainImg = public_asset_path($images[0]['DUONG_DAN'] ?? 'uploads/products/product-05.jpg');
 
 $batchStmt = $pdo->prepare(
     "SELECT MA_LO, NOI_TRONG, NGAY_THU_HOACH, NGAY_HET_HAN, SO_LUONG_CON
@@ -92,13 +92,13 @@ if (!empty($reviews)) {
 
 $pageTitle = $product['TEN'] . ' — Nông Sản Xanh';
 $activeNav = 'home';
-require __DIR__ . '/includes/header.php';
+require __DIR__ . '/../includes/header.php';
 ?>
 
 <div class="container section">
     <nav class="breadcrumb">
-        <a href="index.php">Trang chủ</a> /
-        <a href="index.php?cat=<?= (int)$product['DANH_MUC_ID'] ?>"><?= e($product['TEN_DANH_MUC']) ?></a> /
+        <a href="/catalog/index.php">Trang chủ</a> /
+        <a href="/catalog/index.php?cat=<?= (int)$product['DANH_MUC_ID'] ?>"><?= e($product['TEN_DANH_MUC']) ?></a> /
         <span><?= e($product['TEN']) ?></span>
     </nav>
 
@@ -110,7 +110,7 @@ require __DIR__ . '/includes/header.php';
             <?php if (count($images) > 1): ?>
                 <div class="detail-thumbs">
                     <?php foreach ($images as $im): ?>
-                        <img src="<?= e($im['DUONG_DAN']) ?>" alt="" onclick="document.getElementById('main-product-img').src=this.src">
+                        <img src="<?= e(public_asset_path($im['DUONG_DAN'])) ?>" alt="" onclick="document.getElementById('main-product-img').src=this.src">
                     <?php endforeach; ?>
                 </div>
             <?php endif; ?>
@@ -120,7 +120,7 @@ require __DIR__ . '/includes/header.php';
             <div class="detail-badges">
                 <span class="badge badge-success"><?= e($product['TEN_DANH_MUC']) ?></span>
                 <?php if ($product['CHUNG_NHAN']): ?>
-                    <span class="badge badge-info">✓ <?= e($product['CHUNG_NHAN']) ?></span>
+                    <span class="badge badge-info"><i class="fa-solid fa-circle-check"></i> <?= e($product['CHUNG_NHAN']) ?></span>
                 <?php endif; ?>
             </div>
 
@@ -128,7 +128,11 @@ require __DIR__ . '/includes/header.php';
 
             <div class="detail-rating-row">
                 <?php if (!empty($reviews)): ?>
-                    <span class="stars"><?= str_repeat('★', (int)round($avgRating)) . str_repeat('☆', 5 - (int)round($avgRating)) ?></span>
+                    <span class="stars">
+                        <?php for ($star = 1; $star <= 5; $star++): ?>
+                            <i class="fa-star <?= $star <= (int)round($avgRating) ? 'fa-solid' : 'fa-regular' ?>"></i>
+                        <?php endfor; ?>
+                    </span>
                     <span><?= number_format($avgRating, 1) ?> / 5 (<?= count($reviews) ?> đánh giá)</span>
                 <?php else: ?>
                     <span>Chưa có đánh giá</span>
@@ -145,7 +149,7 @@ require __DIR__ . '/includes/header.php';
 
             <p class="detail-desc"><?= nl2br(e($product['MO_TA'])) ?></p>
 
-            <form method="post" action="cart_action.php" class="detail-buy-form js-ajax-cart">
+            <form method="post" action="/cart/action.php" class="detail-buy-form js-ajax-cart">
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="add">
                 <input type="hidden" name="product_id" value="<?= (int)$product['ID'] ?>">
@@ -155,12 +159,12 @@ require __DIR__ . '/includes/header.php';
                     <input type="number" id="qty" name="quantity" value="1" min="1" max="<?= max(1, (int)$totalStock) ?>" step="1">
                 </div>
                 <button type="submit" class="btn btn-primary btn-lg" <?= ($totalStock <= 0 || $product['TRANG_THAI'] !== 'DANG_BAN') ? 'disabled' : '' ?>>
-                    🛒 Thêm vào giỏ hàng
+                    <i class="fa-solid fa-cart-plus"></i> Thêm vào giỏ hàng
                 </button>
             </form>
 
             <div class="supplier-box">
-                <h3>🏡 Nhà cung cấp: <?= e($product['TEN_NHA_CUNG_CAP']) ?></h3>
+                <h3><i class="fa-solid fa-house-chimney"></i> Nhà cung cấp: <?= e($product['TEN_NHA_CUNG_CAP']) ?></h3>
                 <p><strong>Địa chỉ:</strong> <?= e($product['DIA_CHI_NCC']) ?></p>
                 <?php if ($product['SDT_NCC']): ?>
                     <p><strong>Liên hệ:</strong> <?= e($product['SDT_NCC']) ?></p>
@@ -174,7 +178,7 @@ require __DIR__ . '/includes/header.php';
 
     <div class="card section-gap">
         <div class="card-header">
-            <h2>📦 Truy xuất nguồn gốc lô thu hoạch (LO_HANG)</h2>
+            <h2><i class="fa-solid fa-boxes-stacked"></i> Truy xuất nguồn gốc lô thu hoạch (LO_HANG)</h2>
         </div>
         <?php if (empty($batches)): ?>
             <p class="muted">Hiện chưa có lô hàng khả dụng.</p>
@@ -219,11 +223,11 @@ require __DIR__ . '/includes/header.php';
                     <div class="form-group">
                         <label for="so_sao">Số sao</label>
                         <select name="so_sao" id="so_sao">
-                            <option value="5">★★★★★ — Tuyệt vời (5 sao)</option>
-                            <option value="4">★★★★☆ — Rất ngon (4 sao)</option>
-                            <option value="3">★★★☆☆ — Khá ổn (3 sao)</option>
-                            <option value="2">★★☆☆☆ — Chưa hài lòng (2 sao)</option>
-                            <option value="1">★☆☆☆☆ — Kém (1 sao)</option>
+                            <option value="5">5 sao — Tuyệt vời</option>
+                            <option value="4">4 sao — Rất ngon</option>
+                            <option value="3">3 sao — Khá ổn</option>
+                            <option value="2">2 sao — Chưa hài lòng</option>
+                            <option value="1">1 sao — Kém</option>
                         </select>
                     </div>
                 </div>
@@ -234,7 +238,7 @@ require __DIR__ . '/includes/header.php';
                 <button type="submit" class="btn btn-primary">Gửi đánh giá</button>
             </form>
         <?php else: ?>
-            <p class="muted"><a href="login.php">Đăng nhập</a> để gửi đánh giá sản phẩm này.</p>
+            <p class="muted"><a href="/auth/login.php">Đăng nhập</a> để gửi đánh giá sản phẩm này.</p>
         <?php endif; ?>
 
         <div class="review-list">
@@ -245,7 +249,11 @@ require __DIR__ . '/includes/header.php';
                     <div class="review-item">
                         <div class="review-top">
                             <strong><?= e($rv['HO_TEN']) ?></strong>
-                            <span class="stars"><?= str_repeat('★', (int)$rv['SO_SAO']) . str_repeat('☆', 5 - (int)$rv['SO_SAO']) ?></span>
+                            <span class="stars">
+                                <?php for ($star = 1; $star <= 5; $star++): ?>
+                                    <i class="fa-star <?= $star <= (int)$rv['SO_SAO'] ? 'fa-solid' : 'fa-regular' ?>"></i>
+                                <?php endfor; ?>
+                            </span>
                             <small class="muted"><?= format_oracle_date($rv['NGAY_TAO'], 'd/m/Y H:i') ?></small>
                         </div>
                         <p><?= nl2br(e($rv['NOI_DUNG'])) ?></p>
@@ -256,4 +264,4 @@ require __DIR__ . '/includes/header.php';
     </div>
 </div>
 
-<?php require __DIR__ . '/includes/footer.php'; ?>
+<?php require __DIR__ . '/../includes/footer.php'; ?>
