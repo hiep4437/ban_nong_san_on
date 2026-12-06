@@ -21,3 +21,45 @@ Website bán nông sản sạch xây dựng bằng PHP thuần kết nối trự
 - Khách hàng: `khachhang@nongsanxanh.vn` / `Khach@123`
 - Quản trị viên: `admin@nongsanxanh.vn` / `Admin@123`
 - Nhà vườn Đà Lạt: `dalatfarm@nongsanxanh.vn` / `Farm@123`
+
+## Backup & Restore Oracle Database (Data Pump `.dmp`)
+
+Thư mục `oracle-data/` chứa file backup `RAUCU.DMP` được xuất bằng **Oracle Data Pump (`expdp`)**. File này chứa **đầy đủ (full)** cả cấu trúc schema (14 bảng, cột `IDENTITY`, khóa chính, khóa ngoại, index, ràng buộc) lẫn toàn bộ dữ liệu hiện có của user `RAUCU` trên tablespace `TBS_RAUCU`.
+
+### 1. Chuẩn bị trên máy mới (nếu chưa có user / tablespace / directory)
+Đăng nhập `sqlplus / as sysdba` và chạy:
+```sql
+ALTER SESSION SET CONTAINER = FREEPDB1;
+
+CREATE TABLESPACE TBS_RAUCU
+  DATAFILE 'D:\Program\x64\oracle\26ai\oradata\FREE\FREEPDB1\TBS_RAUCU01.DBF'
+  SIZE 100M AUTOEXTEND ON NEXT 50M MAXSIZE UNLIMITED;
+
+CREATE USER RAUCU IDENTIFIED BY "1234"
+  DEFAULT TABLESPACE TBS_RAUCU
+  TEMPORARY TABLESPACE TEMP
+  QUOTA UNLIMITED ON TBS_RAUCU;
+
+GRANT DB_DEVELOPER_ROLE TO RAUCU;
+GRANT CREATE SESSION, CREATE TABLE, CREATE VIEW, CREATE SEQUENCE, CREATE PROCEDURE, CREATE TRIGGER TO RAUCU;
+
+CREATE OR REPLACE DIRECTORY RAUCU_BACKUP_DIR AS 'D:\UTC\Oracle\ban_nong_san_on\oracle-data';
+GRANT READ, WRITE ON DIRECTORY RAUCU_BACKUP_DIR TO RAUCU;
+```
+
+### 2. Restore vào chính user `RAUCU` (tablespace `TBS_RAUCU`)
+Chạy trong PowerShell / Command Prompt:
+```powershell
+impdp raucu/1234@localhost:1521/FREEPDB1 DIRECTORY=RAUCU_BACKUP_DIR DUMPFILE=RAUCU.DMP SCHEMAS=RAUCU TABLE_EXISTS_ACTION=REPLACE LOGFILE=raucu_import.log
+```
+> **Lưu ý:** Nếu restore vào user `RAUCU` hoàn toàn trống (mới tạo), có thể bỏ `TABLE_EXISTS_ACTION=REPLACE`.
+
+### 3. Restore sang user mới và tablespace mới khác
+```powershell
+impdp system/<mat_khau_system>@localhost:1521/FREEPDB1 DIRECTORY=RAUCU_BACKUP_DIR DUMPFILE=RAUCU.DMP REMAP_SCHEMA=RAUCU:USER_MOI REMAP_TABLESPACE=TBS_RAUCU:TABLESPACE_MOI LOGFILE=raucu_import.log
+```
+
+### 4. Tạo lại file backup mới (`expdp`)
+```powershell
+expdp raucu/1234@localhost:1521/FREEPDB1 SCHEMAS=RAUCU DIRECTORY=RAUCU_BACKUP_DIR DUMPFILE=RAUCU.DMP LOGFILE=raucu_export.log REUSE_DUMPFILES=YES
+```
