@@ -1,6 +1,6 @@
 <?php
 /**
- * Customer order history, payment & shipping tracking, and order cancellation (restoring LO_HANG).
+ * Customer order history, payment & shipping tracking, and order cancellation.
  */
 
 declare(strict_types=1);
@@ -28,36 +28,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'cance
                 throw new RuntimeException('Chỉ có thể hủy đơn hàng ở trạng thái Chờ xác nhận.');
             }
 
-            // Restore stock into LO_HANG respecting SO_LUONG_CON <= SO_LUONG_NHAP
-            $itemsStmt = $pdo->prepare('SELECT SAN_PHAM_ID, SO_LUONG FROM CHI_TIET_DON_HANG WHERE DON_HANG_ID = :dh');
-            $itemsStmt->execute([':dh' => $orderId]);
-            $orderItems = $itemsStmt->fetchAll();
-
-            $batchStmt = $pdo->prepare(
-                'SELECT ID, SO_LUONG_NHAP, SO_LUONG_CON
-                 FROM LO_HANG
-                 WHERE SAN_PHAM_ID = :sp AND SO_LUONG_CON < SO_LUONG_NHAP
-                 ORDER BY ID DESC
-                 FOR UPDATE'
-            );
-            $updBatch = $pdo->prepare('UPDATE LO_HANG SET SO_LUONG_CON = :con WHERE ID = :id');
-
-            foreach ($orderItems as $oi) {
-                $toRestore = (float)$oi['SO_LUONG'];
-                $batchStmt->execute([':sp' => (int)$oi['SAN_PHAM_ID']]);
-                foreach ($batchStmt->fetchAll() as $b) {
-                    if ($toRestore <= 0) {
-                        break;
-                    }
-                    $capacity = (float)$b['SO_LUONG_NHAP'] - (float)$b['SO_LUONG_CON'];
-                    $addBack = min($capacity, $toRestore);
-                    $updBatch->execute([
-                        ':con' => (float)$b['SO_LUONG_CON'] + $addBack,
-                        ':id'  => (int)$b['ID'],
-                    ]);
-                    $toRestore -= $addBack;
-                }
-            }
+            restore_order_stock($pdo, $orderId);
 
             $pdo->prepare("UPDATE DON_HANG SET TRANG_THAI = 'DA_HUY' WHERE ID = :id")->execute([':id' => $orderId]);
             $pdo->prepare("UPDATE THANH_TOAN SET TRANG_THAI = 'THAT_BAI' WHERE DON_HANG_ID = :id AND TRANG_THAI = 'CHO_THANH_TOAN'")
@@ -113,7 +84,7 @@ require __DIR__ . '/../includes/header.php';
 <div class="container section">
     <div class="page-head">
         <h1><i class="fa-solid fa-list-check"></i> Đơn hàng của tôi</h1>
-        <a href="/catalog/index.php" class="btn btn-outline">Tiếp tục mua sắm</a>
+        <a href="<?= e(app_url('/catalog/index.php')) ?>" class="btn btn-outline">Tiếp tục mua sắm</a>
     </div>
 
     <?php if (empty($orders)): ?>
@@ -121,7 +92,7 @@ require __DIR__ . '/../includes/header.php';
             <div class="empty-icon"><i class="fa-solid fa-box-open"></i></div>
             <h3>Bạn chưa có đơn hàng nào</h3>
             <p>Hãy đặt những sản phẩm nông sản sạch đầu tiên ngay hôm nay!</p>
-            <a href="/catalog/index.php" class="btn btn-primary">Mua sắm ngay</a>
+            <a href="<?= e(app_url('/catalog/index.php')) ?>" class="btn btn-primary">Mua sắm ngay</a>
         </div>
     <?php else: ?>
         <div class="orders-stack">
@@ -176,7 +147,7 @@ require __DIR__ . '/../includes/header.php';
                             <tbody>
                                 <?php foreach ($oItems as $it): ?>
                                     <tr>
-                                        <td><a href="/catalog/product.php?id=<?= (int)$it['SAN_PHAM_ID'] ?>"><?= e($it['TEN_SAN_PHAM']) ?></a></td>
+                                        <td><a href="<?= e(app_url('/catalog/product.php')) ?>?id=<?= (int)$it['SAN_PHAM_ID'] ?>"><?= e($it['TEN_SAN_PHAM']) ?></a></td>
                                         <td><?= format_vnd($it['DON_GIA']) ?> / <?= e($it['DON_VI']) ?></td>
                                         <td><?= format_qty($it['SO_LUONG']) ?></td>
                                         <td><strong><?= format_vnd($it['THANH_TIEN']) ?></strong></td>

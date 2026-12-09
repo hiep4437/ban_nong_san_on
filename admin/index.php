@@ -4,25 +4,28 @@ declare(strict_types=1);
 require_once __DIR__ . '/../includes/bootstrap.php';
 
 $tabForLogin = (string)($_GET['tab'] ?? 'overview');
-$allowedLoginTabs = ['overview','orders','products','batches','users','partners','categories','reports'];
+$allowedLoginTabs = ['overview','orders','products','users','categories','reports'];
 if (!in_array($tabForLogin, $allowedLoginTabs, true)) $tabForLogin='overview';
 $adminLoginNext = '/admin/' . $tabForLogin . '/index.php';
 if ($tabForLogin === 'overview') $adminLoginNext='/admin/index.php';
 $user = require_login('/auth/login.php?next=' . rawurlencode($adminLoginNext));
-if (!is_admin_or_supplier($user)) {
+$role = (string)$user['VAI_TRO'];
+$isEmployee = $role === 'NHAN_VIEN';
+if (!can_access_admin($user)) {
     set_flash('danger', 'Bạn không có quyền truy cập khu vực quản trị.');
     redirect('/index.php');
 }
 
 $pdo = db();
-$role = (string)$user['VAI_TRO'];
 $tab = (string)($_GET['tab'] ?? 'overview');
-$allowedTabs = ['overview', 'orders', 'products', 'batches', 'reports'];
+$allowedTabs = ['overview', 'orders', 'products', 'reports'];
 if ($role === 'QUAN_TRI') {
-    $allowedTabs = array_merge($allowedTabs, ['users', 'partners', 'categories']);
+    $allowedTabs = array_merge($allowedTabs, ['users', 'categories']);
+} elseif ($isEmployee) {
+    $allowedTabs = ['orders', 'products'];
 }
 if (!in_array($tab, $allowedTabs, true)) {
-    $tab = 'overview';
+    $tab = $isEmployee ? 'orders' : 'overview';
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -30,17 +33,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string)($_POST['action'] ?? '');
 
     try {
-        if (in_array($action, ['add_user','update_user','delete_user','add_partner','update_partner','delete_partner','add_category','update_category','delete_category'], true)
+        if (in_array($action, ['add_user','update_user','delete_user','add_category','update_category','delete_category'], true)
             && $role !== 'QUAN_TRI') {
             throw new RuntimeException('Bạn không có quyền thực hiện thao tác này.');
         }
 
         if ($action === 'update_order') {
+            if ($role !== 'QUAN_TRI') {
+                throw new RuntimeException('Chỉ quản trị viên mới được cập nhật đơn hàng.');
+            }
             $orderId = (int)($_POST['order_id'] ?? 0);
             $orderStatus = (string)($_POST['order_status'] ?? '');
             $paymentStatus = (string)($_POST['payment_status'] ?? '');
             $shippingStatus = (string)($_POST['shipping_status'] ?? '');
+            if (!in_array($orderStatus, ['CHO_XAC_NHAN','DA_XAC_NHAN','DANG_GIAO','DA_GIAO','DA_HUY'], true)
+                || !in_array($paymentStatus, ['CHO_THANH_TOAN','DA_THANH_TOAN','THAT_BAI'], true)
+                || !in_array($shippingStatus, ['CHO_LAY_HANG','DANG_GIAO','DA_GIAO','THAT_BAI'], true)) {
+                throw new RuntimeException('Trạng thái đơn hàng không hợp lệ.');
+            }
             db_transaction(function (PDO $pdo) use ($orderId, $orderStatus, $paymentStatus, $shippingStatus): void {
+                $orderStmt = $pdo->prepare('SELECT ID, TRANG_THAI FROM DON_HANG WHERE ID = :id FOR UPDATE');
+                $orderStmt->execute([':id' => $orderId]);
+                $currentOrder = $orderStmt->fetch();
+                if (!$currentOrder) {
+                    throw new RuntimeException('Không tìm thấy đơn hàng.');
+                }
+                if ($currentOrder['TRANG_THAI'] === 'DA_HUY' && $orderStatus !== 'DA_HUY') {
+                    throw new RuntimeException('Đơn đã hủy không thể mở lại; hãy tạo đơn mới.');
+                }
+                if ($orderStatus === 'DA_HUY' && $currentOrder['TRANG_THAI'] !== 'DA_HUY') {
+                    restore_order_stock($pdo, $orderId);
+                    $paymentStatus = 'THAT_BAI';
+                    $shippingStatus = 'THAT_BAI';
+                }
                 $pdo->prepare('UPDATE DON_HANG SET TRANG_THAI = :st WHERE ID = :id')
                     ->execute([':st' => $orderStatus, ':id' => $orderId]);
                 $paySql = $paymentStatus === 'DA_THANH_TOAN'
@@ -55,7 +80,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         ':id' => $orderId,
                     ]);
             });
-            set_flash('success', "Đã cập nhật đơn hàng #{$orderId}.");
+            set_flash('success', $orderStatus === 'DA_HUY'
+                ? "Đã hủy đơn hàng #{$orderId} và hoàn tồn kho."
+                : "Đã cập nhật đơn hàng #{$orderId}.");
             redirect('/admin/orders/index.php');
         }
 
@@ -66,6 +93,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $password = (string)($_POST['mat_khau'] ?? '');
             $roleValue = (string)($_POST['vai_tro'] ?? 'KHACH_HANG');
             $status = (string)($_POST['trang_thai'] ?? 'HOAT_DONG');
+            if (!in_array($roleValue, ['KHACH_HANG', 'NHAN_VIEN', 'QUAN_TRI'], true)) {
+                throw new RuntimeException('Vai trò tài khoản không hợp lệ.');
+            }
             if ($name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($password) < 6) {
                 throw new RuntimeException('Họ tên, email và mật khẩu chưa hợp lệ.');
             }
@@ -85,6 +115,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $password = (string)($_POST['mat_khau'] ?? '');
             $roleValue = (string)($_POST['vai_tro'] ?? 'KHACH_HANG');
             $status = (string)($_POST['trang_thai'] ?? 'HOAT_DONG');
+            if (!in_array($roleValue, ['KHACH_HANG', 'NHAN_VIEN', 'QUAN_TRI'], true)) {
+                throw new RuntimeException('Vai trò tài khoản không hợp lệ.');
+            }
             if ($password !== '') {
                 $pdo->prepare('UPDATE NGUOI_DUNG SET HO_TEN=:name, EMAIL=:email, SO_DIEN_THOAI=:phone,
                               MAT_KHAU_HASH=:hash, VAI_TRO=:role, TRANG_THAI=:status WHERE ID=:id')
@@ -107,44 +140,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 (SELECT COUNT(*) FROM DON_HANG WHERE NGUOI_DUNG_ID={$id}) +
                 (SELECT COUNT(*) FROM DIA_CHI WHERE NGUOI_DUNG_ID={$id}) +
                 (SELECT COUNT(*) FROM GIO_HANG WHERE NGUOI_DUNG_ID={$id}) +
-                (SELECT COUNT(*) FROM NHA_CUNG_CAP WHERE NGUOI_DUNG_ID={$id}) FROM DUAL")->fetchColumn();
+                0 FROM DUAL")->fetchColumn();
             if ($count > 0) throw new RuntimeException('Tài khoản có dữ liệu liên quan; hãy khóa thay vì xóa.');
             $pdo->prepare('DELETE FROM NGUOI_DUNG WHERE ID=:id')->execute([':id'=>$id]);
             set_flash('success', 'Đã xóa tài khoản.');
             redirect('/admin/users/index.php');
-        }
-
-        if ($action === 'add_partner' || $action === 'update_partner') {
-            $id = (int)($_POST['partner_id'] ?? 0);
-            $data = [
-                ':uid'=>(int)($_POST['nguoi_dung_id'] ?? 0) ?: null,
-                ':name'=>trim((string)($_POST['ten'] ?? '')),
-                ':phone'=>trim((string)($_POST['so_dien_thoai'] ?? '')) ?: null,
-                ':address'=>trim((string)($_POST['dia_chi'] ?? '')) ?: null,
-                ':description'=>trim((string)($_POST['mo_ta'] ?? '')) ?: null,
-                ':cert'=>trim((string)($_POST['chung_nhan'] ?? '')) ?: null,
-                ':status'=>(string)($_POST['trang_thai'] ?? 'HOAT_DONG'),
-            ];
-            if ($data[':name'] === '') throw new RuntimeException('Tên đối tác không được để trống.');
-            if ($action === 'add_partner') {
-                $pdo->prepare("INSERT INTO NHA_CUNG_CAP (NGUOI_DUNG_ID,TEN,SO_DIEN_THOAI,DIA_CHI,MO_TA,CHUNG_NHAN,TRANG_THAI)
-                               VALUES (:uid,:name,:phone,:address,:description,:cert,:status)")->execute($data);
-            } else {
-                $data[':id']=$id;
-                $pdo->prepare("UPDATE NHA_CUNG_CAP SET NGUOI_DUNG_ID=:uid,TEN=:name,SO_DIEN_THOAI=:phone,DIA_CHI=:address,
-                               MO_TA=:description,CHUNG_NHAN=:cert,TRANG_THAI=:status WHERE ID=:id")->execute($data);
-            }
-            set_flash('success', 'Đã lưu đối tác.');
-            redirect('/admin/partners/index.php');
-        }
-
-        if ($action === 'delete_partner') {
-            $id=(int)($_POST['partner_id']??0);
-            $count=(int)$pdo->query("SELECT COUNT(*) FROM SAN_PHAM WHERE NHA_CUNG_CAP_ID={$id}")->fetchColumn();
-            if($count>0) throw new RuntimeException('Đối tác đang có sản phẩm; hãy ngừng hoạt động thay vì xóa.');
-            $pdo->prepare('DELETE FROM NHA_CUNG_CAP WHERE ID=:id')->execute([':id'=>$id]);
-            set_flash('success','Đã xóa đối tác.');
-            redirect('/admin/partners/index.php');
         }
 
         if ($action === 'add_category' || $action === 'update_category') {
@@ -178,15 +178,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($action === 'add_product') {
             $name=trim((string)($_POST['ten']??''));
             $category=(int)($_POST['danh_muc_id']??0);
-            $supplier=(int)($_POST['nha_cung_cap_id']??0);
             $unit=trim((string)($_POST['don_vi']??'kg'));
             $price=(float)($_POST['gia_ban']??0);
+            $stock=(float)($_POST['ton_kho']??0);
             $description=trim((string)($_POST['mo_ta']??'')) ?: null;
-            if($name===''||$category<=0||$supplier<=0||$price<=0) throw new RuntimeException('Thông tin sản phẩm chưa hợp lệ.');
-            db_transaction(function(PDO $pdo)use($name,$category,$supplier,$unit,$price,$description):void{
-                $pdo->prepare("INSERT INTO SAN_PHAM(DANH_MUC_ID,NHA_CUNG_CAP_ID,TEN,MO_TA,DON_VI,GIA_BAN,TRANG_THAI)
-                               VALUES(:category,:supplier,:name,:description,:unit,:price,'DANG_BAN')")
-                    ->execute([':category'=>$category,':supplier'=>$supplier,':name'=>$name,':description'=>$description,':unit'=>$unit,':price'=>$price]);
+            if($name===''||$category<=0||$price<=0||$stock<0) throw new RuntimeException('Thông tin sản phẩm chưa hợp lệ.');
+            db_transaction(function(PDO $pdo)use($name,$category,$unit,$price,$stock,$description):void{
+                $pdo->prepare("INSERT INTO SAN_PHAM(DANH_MUC_ID,TEN,MO_TA,DON_VI,GIA_BAN,TON_KHO,TRANG_THAI)
+                               VALUES(:category,:name,:description,:unit,:price,:stock,'DANG_BAN')")
+                    ->execute([':category'=>$category,':name'=>$name,':description'=>$description,':unit'=>$unit,':price'=>$price,':stock'=>$stock]);
                 $id=db_last_insert_id($pdo,'SAN_PHAM');
                 $path=save_product_upload($_FILES['anh_upload']??[]);
                 if($path===null) $path=save_product_image_url(trim((string)($_POST['anh_url']??'')));
@@ -201,15 +201,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $id=(int)($_POST['product_id']??0);
             $name=trim((string)($_POST['ten']??''));
             $category=(int)($_POST['danh_muc_id']??0);
-            $supplier=(int)($_POST['nha_cung_cap_id']??0);
             $unit=trim((string)($_POST['don_vi']??'kg'));
             $price=(float)($_POST['gia_ban']??0);
+            $stock=(float)($_POST['ton_kho']??0);
             $status=(string)($_POST['trang_thai']??'DANG_BAN');
             $description=trim((string)($_POST['mo_ta']??'')) ?: null;
-            $pdo->prepare("UPDATE SAN_PHAM SET DANH_MUC_ID=:category,NHA_CUNG_CAP_ID=:supplier,TEN=:name,MO_TA=:description,
-                           DON_VI=:unit,GIA_BAN=:price,TRANG_THAI=:status WHERE ID=:id")
-                ->execute([':category'=>$category,':supplier'=>$supplier,':name'=>$name,':description'=>$description,
-                           ':unit'=>$unit,':price'=>$price,':status'=>$status,':id'=>$id]);
+            if($name===''||$category<=0||$price<=0||$stock<0) throw new RuntimeException('Thông tin sản phẩm chưa hợp lệ.');
+            $pdo->prepare("UPDATE SAN_PHAM SET DANH_MUC_ID=:category,TEN=:name,MO_TA=:description,
+                           DON_VI=:unit,GIA_BAN=:price,TON_KHO=:stock,TRANG_THAI=:status WHERE ID=:id")
+                ->execute([':category'=>$category,':name'=>$name,':description'=>$description,
+                           ':unit'=>$unit,':price'=>$price,':stock'=>$stock,':status'=>$status,':id'=>$id]);
             $path=save_product_upload($_FILES['anh_upload']??[]);
             if($path===null) $path=save_product_image_url(trim((string)($_POST['anh_url']??'')));
             if($path!==null) db_transaction(function(PDO $pdo)use($id,$path):void{
@@ -224,8 +225,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($action === 'delete_product') {
             $id=(int)($_POST['product_id']??0);
             $count=(int)$pdo->query("SELECT (SELECT COUNT(*) FROM CHI_TIET_DON_HANG WHERE SAN_PHAM_ID={$id})+
-                                      (SELECT COUNT(*) FROM CHI_TIET_GIO_HANG WHERE SAN_PHAM_ID={$id})+
-                                      (SELECT COUNT(*) FROM LO_HANG WHERE SAN_PHAM_ID={$id}) FROM DUAL")->fetchColumn();
+                                      (SELECT COUNT(*) FROM CHI_TIET_GIO_HANG WHERE SAN_PHAM_ID={$id}) FROM DUAL")->fetchColumn();
             if($count>0) throw new RuntimeException('Sản phẩm đã phát sinh dữ liệu; hãy ngừng bán thay vì xóa.');
             db_transaction(function(PDO $pdo)use($id):void{
                 $pdo->prepare('DELETE FROM ANH_SAN_PHAM WHERE SAN_PHAM_ID=:id')->execute([':id'=>$id]);
@@ -234,45 +234,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             });
             set_flash('success','Đã xóa sản phẩm.');
             redirect('/admin/products/index.php');
-        }
-
-        if ($action === 'add_batch') {
-            $pdo->prepare("INSERT INTO LO_HANG(SAN_PHAM_ID,MA_LO,NOI_TRONG,NGAY_THU_HOACH,NGAY_HET_HAN,SO_LUONG_NHAP,SO_LUONG_CON,GIA_VON)
-                           VALUES(:sp,:code,:place,:harvest,:expiry,:input,:remain,:cost)")
-                ->execute([
-                    ':sp'=>(int)($_POST['san_pham_id']??0),':code'=>trim((string)($_POST['ma_lo']??'')),
-                    ':place'=>trim((string)($_POST['noi_trong']??'')) ?: null,
-                    ':harvest'=>trim((string)($_POST['ngay_thu_hoach']??'')) ?: null,
-                    ':expiry'=>trim((string)($_POST['ngay_het_han']??'')) ?: null,
-                    ':input'=>(float)($_POST['so_luong_nhap']??0),':remain'=>(float)($_POST['so_luong_nhap']??0),
-                    ':cost'=>(float)($_POST['gia_von']??0),
-                ]);
-            set_flash('success','Đã nhập lô.');
-            redirect('/admin/batches/index.php');
-        }
-
-        if ($action === 'update_batch') {
-            $id=(int)($_POST['batch_id']??0);
-            $pdo->prepare("UPDATE LO_HANG SET MA_LO=:code,NOI_TRONG=:place,NGAY_THU_HOACH=:harvest,
-                           NGAY_HET_HAN=:expiry,SO_LUONG_NHAP=:input,SO_LUONG_CON=:remain,GIA_VON=:cost
-                           WHERE ID=:id")->execute([
-                ':code'=>trim((string)($_POST['ma_lo']??'')), ':place'=>trim((string)($_POST['noi_trong']??'')) ?: null,
-                ':harvest'=>trim((string)($_POST['ngay_thu_hoach']??'')) ?: null,
-                ':expiry'=>trim((string)($_POST['ngay_het_han']??'')) ?: null,
-                ':input'=>(float)($_POST['so_luong_nhap']??0), ':remain'=>(float)($_POST['so_luong_con']??0),
-                ':cost'=>(float)($_POST['gia_von']??0), ':id'=>$id,
-            ]);
-            set_flash('success','Đã cập nhật lô.');
-            redirect('/admin/batches/index.php');
-        }
-
-        if ($action === 'delete_batch') {
-            $id=(int)($_POST['batch_id']??0);
-            $count=(int)$pdo->query("SELECT COUNT(*) FROM CHI_TIET_DON_HANG WHERE LO_HANG_ID={$id}")->fetchColumn();
-            if($count>0) throw new RuntimeException('Lô đã phát sinh đơn hàng.');
-            $pdo->prepare('DELETE FROM LO_HANG WHERE ID=:id')->execute([':id'=>$id]);
-            set_flash('success','Đã xóa lô.');
-            redirect('/admin/batches/index.php');
         }
 
         throw new RuntimeException('Tác vụ không hợp lệ.');
@@ -315,14 +276,14 @@ function admin_pagination_links(string $tab, int $page, int $pages): void
     for ($i = 1; $i <= $pages; $i++) {
         $query = $_GET;
         $query['p'] = $i;
-        echo '<a class="' . ($i === $page ? 'active' : '') . '" href="/admin/' . e($tab) . '/index.php?' . e(http_build_query($query)) . '">' . $i . '</a>';
+        echo '<a class="' . ($i === $page ? 'active' : '') . '" href="' . e(app_url('/admin/' . $tab . '/index.php?' . http_build_query($query))) . '">' . $i . '</a>';
     }
     echo '</nav>';
 }
 
 function admin_search_toolbar(string $tab, string $placeholder, array $filters = []): void
 {
-    echo '<form method="get" action="/admin/' . e($tab) . '/index.php" class="admin-filter-bar">';
+    echo '<form method="get" action="' . e(app_url('/admin/' . $tab . '/index.php')) . '" class="admin-filter-bar">';
     echo '<input type="hidden" name="tab" value="' . e($tab) . '">';
     echo '<input type="search" name="q" value="' . e((string)($_GET['q'] ?? '')) . '" placeholder="' . e($placeholder) . '">';
     foreach ($filters as $name => $options) {
@@ -334,7 +295,7 @@ function admin_search_toolbar(string $tab, string $placeholder, array $filters =
         echo '</select>';
     }
     echo '<button class="btn btn-outline" type="submit">Lọc</button>';
-    echo '<a class="btn btn-outline" href="/admin/' . e($tab) . '/index.php">Đặt lại</a>';
+    echo '<a class="btn btn-outline" href="' . e(app_url('/admin/' . $tab . '/index.php')) . '">Đặt lại</a>';
     echo '</form>';
 }
 
@@ -348,22 +309,24 @@ if (!is_file($moduleFile)) $moduleFile=__DIR__.'/pages/overview.php';
 <div class="container section admin-shell">
     <div class="page-head">
         <div><h1>Quản trị hệ thống</h1><p class="muted">Nông Sản Xanh — Oracle FREEPDB1</p></div>
-        <a href="../index.php" class="btn btn-outline">Xem cửa hàng</a>
+        <a href="<?= e(app_url('/index.php')) ?>" class="btn btn-outline">Xem cửa hàng</a>
     </div>
     <div class="admin-layout">
         <aside class="admin-sidebar card">
             <h3>Điều hướng</h3>
             <nav class="admin-nav">
-                <a class="<?= $tab==='overview'?'active':'' ?>" href="/admin/overview/index.php"><span>Tổng quan</span></a>
-                <a class="<?= $tab==='orders'?'active':'' ?>" href="/admin/orders/index.php"><span>Đơn hàng</span><b><?= $stats['orders'] ?></b></a>
-                <a class="<?= $tab==='products'?'active':'' ?>" href="/admin/products/index.php"><span>Sản phẩm</span></a>
-                <a class="<?= $tab==='batches'?'active':'' ?>" href="/admin/batches/index.php"><span>Lô thu hoạch</span></a>
-                <?php if ($role==='QUAN_TRI'): ?>
-                    <a class="<?= $tab==='users'?'active':'' ?>" href="/admin/users/index.php"><span>Tài khoản</span></a>
-                    <a class="<?= $tab==='partners'?'active':'' ?>" href="/admin/partners/index.php"><span>HTX & đối tác</span></a>
-                    <a class="<?= $tab==='categories'?'active':'' ?>" href="/admin/categories/index.php"><span>Danh mục</span></a>
+                <?php if (!$isEmployee): ?>
+                <a class="<?= $tab==='overview'?'active':'' ?>" href="<?= e(app_url('/admin/overview/index.php')) ?>"><span>Tổng quan</span></a>
                 <?php endif; ?>
-                <a class="<?= $tab==='reports'?'active':'' ?>" href="/admin/reports/index.php"><span>Báo cáo thống kê</span></a>
+                <a class="<?= $tab==='orders'?'active':'' ?>" href="<?= e(app_url('/admin/orders/index.php')) ?>"><span>Đơn hàng</span><b><?= $stats['orders'] ?></b></a>
+                <a class="<?= $tab==='products'?'active':'' ?>" href="<?= e(app_url('/admin/products/index.php')) ?>"><span>Sản phẩm</span></a>
+                <?php if ($role==='QUAN_TRI'): ?>
+                    <a class="<?= $tab==='users'?'active':'' ?>" href="<?= e(app_url('/admin/users/index.php')) ?>"><span>Tài khoản</span></a>
+                    <a class="<?= $tab==='categories'?'active':'' ?>" href="<?= e(app_url('/admin/categories/index.php')) ?>"><span>Danh mục</span></a>
+                <?php endif; ?>
+                <?php if (!$isEmployee): ?>
+                <a class="<?= $tab==='reports'?'active':'' ?>" href="<?= e(app_url('/admin/reports/index.php')) ?>"><span>Báo cáo thống kê</span></a>
+                <?php endif; ?>
             </nav>
         </aside>
         <main class="admin-content">

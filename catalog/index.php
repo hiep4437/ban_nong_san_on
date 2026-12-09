@@ -30,10 +30,9 @@ if ($catId > 0) {
 
 if ($search !== '') {
     $kw = '%' . mb_strtolower($search, 'UTF-8') . '%';
-    $where[] = '(LOWER(sp.TEN) LIKE :kw1 OR LOWER(sp.MO_TA) LIKE :kw2 OR LOWER(ncc.TEN) LIKE :kw3)';
+    $where[] = '(LOWER(sp.TEN) LIKE :kw1 OR LOWER(sp.MO_TA) LIKE :kw2)';
     $params[':kw1'] = $kw;
     $params[':kw2'] = $kw;
-    $params[':kw3'] = $kw;
 }
 
 $orderBy = match ($sort) {
@@ -45,33 +44,18 @@ $orderBy = match ($sort) {
 
 $sql = "SELECT sp.ID, sp.TEN, sp.MO_TA, sp.DON_VI, sp.GIA_BAN,
                dm.ID AS DANH_MUC_ID, dm.TEN AS TEN_DANH_MUC,
-               ncc.TEN AS TEN_NHA_CUNG_CAP, ncc.CHUNG_NHAN,
                (SELECT MAX(a.DUONG_DAN) FROM ANH_SAN_PHAM a WHERE a.SAN_PHAM_ID = sp.ID AND a.LA_ANH_DAI_DIEN = 'Y') AS ANH_URL,
-               (SELECT NVL(SUM(lh.SO_LUONG_CON), 0)
-                FROM LO_HANG lh
-                WHERE lh.SAN_PHAM_ID = sp.ID AND lh.SO_LUONG_CON > 0
-                  AND (lh.NGAY_HET_HAN IS NULL OR lh.NGAY_HET_HAN >= TRUNC(SYSDATE))) AS TON_KHO,
-               (SELECT MAX(lh.NOI_TRONG)
-                FROM LO_HANG lh
-                WHERE lh.SAN_PHAM_ID = sp.ID AND lh.SO_LUONG_CON > 0) AS NOI_TRONG,
+               NVL(sp.TON_KHO, 0) AS TON_KHO,
                (SELECT NVL(ROUND(AVG(dg.SO_SAO), 1), 0) FROM DANH_GIA dg WHERE dg.SAN_PHAM_ID = sp.ID) AS DIEM_TB,
                (SELECT COUNT(*) FROM DANH_GIA dg WHERE dg.SAN_PHAM_ID = sp.ID) AS SO_DANH_GIA
         FROM SAN_PHAM sp
         JOIN DANH_MUC dm ON dm.ID = sp.DANH_MUC_ID
-        JOIN NHA_CUNG_CAP ncc ON ncc.ID = sp.NHA_CUNG_CAP_ID
         WHERE " . implode(' AND ', $where) . "
         ORDER BY " . $orderBy;
 
 $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $products = $stmt->fetchAll();
-
-$suppliers = $pdo->query(
-    "SELECT ID, TEN, DIA_CHI, MO_TA, CHUNG_NHAN
-     FROM NHA_CUNG_CAP
-     WHERE TRANG_THAI = 'HOAT_DONG'
-     ORDER BY ID"
-)->fetchAll();
 
 $pageTitle = 'Nông Sản Xanh — Chợ Nông Sản Sạch Trực Tuyến';
 $activeNav = 'home';
@@ -85,11 +69,11 @@ require __DIR__ . '/../includes/header.php';
             <h1>Nông sản tươi sạch<br>từ nông trại Việt</h1>
             <p>
                 Kết nối trực tiếp các hợp tác xã Đà Lạt, Tây Nguyên và Đồng bằng sông Cửu Long.
-                Kiểm soát chặt chẽ từng lô thu hoạch, chứng nhận VietGAP &amp; hữu cơ.
+                Kiểm soát chặt chẽ chất lượng, chứng nhận VietGAP &amp; hữu cơ.
             </p>
             <div class="hero-actions">
-                <a href="#catalog" class="btn btn-primary btn-lg">Khám phá nông sản</a>
-                <a href="#farms" class="btn btn-outline-light btn-lg">Nhà vườn đối tác</a>
+                <a href="<?= e(app_url('/#catalog')) ?>" class="btn btn-primary btn-lg">Khám phá nông sản</a>
+                <a href="<?= e(app_url('/#farms')) ?>" class="btn btn-outline-light btn-lg">Truy xuất nguồn gốc</a>
             </div>
         </div>
         <div class="hero-stats-card">
@@ -98,12 +82,12 @@ require __DIR__ . '/../includes/header.php';
                 <span>Mặt hàng tươi mới</span>
             </div>
             <div class="stat-item">
-                <strong><?= count($suppliers) ?> HTX</strong>
-                <span>Đạt chuẩn VietGAP / OCOP</span>
+                <strong>100%</strong>
+                <span>Thông tin sản phẩm minh bạch</span>
             </div>
             <div class="stat-item">
                 <strong>100%</strong>
-                <span>Minh bạch lô thu hoạch</span>
+                <span>Nguồn hàng minh bạch</span>
             </div>
             <div class="stat-item">
                 <strong>2H – 24H</strong>
@@ -120,13 +104,13 @@ require __DIR__ . '/../includes/header.php';
                 <h2><i class="fa-solid fa-list"></i> Danh mục</h2>
             </div>
             <nav class="category-list" aria-label="Danh mục nông sản">
-                <a href="/index.php<?= $search !== '' ? '?q=' . urlencode($search) : '' ?>"
+                <a href="<?= e(app_url('/index.php')) ?><?= $search !== '' ? '?q=' . urlencode($search) : '' ?>"
                    class="<?= $catId === 0 ? 'active' : '' ?>">
                     <span><i class="fa-solid fa-border-all"></i> Tất cả</span>
                     <b><?= count($products) ?></b>
                 </a>
                 <?php foreach ($categories as $cat): ?>
-                    <a href="/index.php?cat=<?= (int)$cat['ID'] ?><?= $search !== '' ? '&q=' . urlencode($search) : '' ?>&sort=<?= urlencode($sort) ?>"
+                    <a href="<?= e(app_url('/index.php')) ?>?cat=<?= (int)$cat['ID'] ?><?= $search !== '' ? '&q=' . urlencode($search) : '' ?>&sort=<?= urlencode($sort) ?>"
                        class="<?= $catId === (int)$cat['ID'] ? 'active' : '' ?>">
                         <span><?= e($cat['TEN']) ?></span>
                         <b><?= (int)$cat['SO_SP'] ?></b>
@@ -137,12 +121,12 @@ require __DIR__ . '/../includes/header.php';
 
         <div class="catalog-main">
             <div class="catalog-toolbar catalog-toolbar-inline">
-                <form method="get" action="/index.php" class="search-sort-form">
+                <form method="get" action="<?= e(app_url('/index.php')) ?>" class="search-sort-form">
                     <?php if ($catId > 0): ?>
                         <input type="hidden" name="cat" value="<?= $catId ?>">
                     <?php endif; ?>
                     <div class="search-box">
-                        <input type="text" name="q" value="<?= e($search) ?>" placeholder="Tìm rau củ, trái cây, gạo, nhà vườn...">
+                        <input type="text" name="q" value="<?= e($search) ?>" placeholder="Tìm rau củ, trái cây, gạo...">
                         <button type="submit" class="btn btn-primary"><i class="fa-solid fa-magnifying-glass"></i> Tìm</button>
                     </div>
                     <select name="sort" onchange="this.form.submit()" aria-label="Sắp xếp">
@@ -159,7 +143,7 @@ require __DIR__ . '/../includes/header.php';
                     <div class="empty-icon"><i class="fa-solid fa-seedling"></i></div>
                     <h3>Không tìm thấy nông sản phù hợp</h3>
                     <p>Thử thay đổi từ khóa hoặc chọn danh mục khác.</p>
-                    <a href="/index.php" class="btn btn-primary">Xem tất cả sản phẩm</a>
+                    <a href="<?= e(app_url('/index.php')) ?>" class="btn btn-primary">Xem tất cả sản phẩm</a>
                 </div>
             <?php else: ?>
                 <div class="product-grid">
@@ -171,7 +155,7 @@ require __DIR__ . '/../includes/header.php';
                 $revCount = (int)$p['SO_DANH_GIA'];
                 ?>
                 <article class="product-card">
-                    <a href="/catalog/product.php?id=<?= (int)$p['ID'] ?>" class="product-thumb">
+                    <a href="<?= e(app_url('/catalog/product.php')) ?>?id=<?= (int)$p['ID'] ?>" class="product-thumb">
                         <img src="<?= e($img) ?>" alt="<?= e($p['TEN']) ?>" loading="lazy">
                         <span class="cat-badge"><?= e($p['TEN_DANH_MUC']) ?></span>
                         <?php if ($stock <= 0): ?>
@@ -180,15 +164,13 @@ require __DIR__ . '/../includes/header.php';
                     </a>
                     <div class="product-body">
                         <div class="product-meta-top">
-                            <span class="origin-tag"><i class="fa-solid fa-location-dot"></i> <?= e($p['NOI_TRONG'] ?: $p['TEN_NHA_CUNG_CAP']) ?></span>
                             <?php if ($revCount > 0): ?>
                                 <span class="rating-tag"><i class="fa-solid fa-star"></i> <?= number_format($rating, 1) ?> (<?= $revCount ?>)</span>
                             <?php endif; ?>
                         </div>
                         <h3 class="product-title">
-                            <a href="/catalog/product.php?id=<?= (int)$p['ID'] ?>"><?= e($p['TEN']) ?></a>
+                            <a href="<?= e(app_url('/catalog/product.php')) ?>?id=<?= (int)$p['ID'] ?>"><?= e($p['TEN']) ?></a>
                         </h3>
-                        <p class="product-supplier"><?= e($p['TEN_NHA_CUNG_CAP']) ?></p>
 
                         <div class="product-footer">
                             <div class="price-wrap">
@@ -200,7 +182,7 @@ require __DIR__ . '/../includes/header.php';
                             </div>
                         </div>
 
-                        <form method="post" action="/cart/action.php" class="add-cart-form js-ajax-cart">
+                        <form method="post" action="<?= e(app_url('/cart/action.php')) ?>" class="add-cart-form">
                             <?= csrf_field() ?>
                             <input type="hidden" name="action" value="add">
                             <input type="hidden" name="product_id" value="<?= (int)$p['ID'] ?>">
@@ -222,18 +204,8 @@ require __DIR__ . '/../includes/header.php';
 <section class="farms-section" id="farms">
     <div class="container">
         <div class="section-head">
-            <h2>Hợp tác xã &amp; Nhà vườn đối tác</h2>
-            <p>Mỗi lô hàng đều gắn nguồn gốc vùng trồng, ngày thu hoạch và hạn sử dụng rõ ràng.</p>
-        </div>
-        <div class="farm-grid">
-            <?php foreach ($suppliers as $s): ?>
-                <a class="farm-card" href="/catalog/partner.php?id=<?= (int)$s['ID'] ?>">
-                    <div class="farm-badge"><i class="fa-solid fa-leaf"></i> <?= e($s['CHUNG_NHAN'] ?: 'Nông sản sạch') ?></div>
-                    <h3><?= e($s['TEN']) ?></h3>
-                    <p class="farm-loc"><i class="fa-solid fa-location-dot"></i> <?= e($s['DIA_CHI']) ?></p>
-                    <p class="farm-desc"><?= e($s['MO_TA']) ?></p>
-                </a>
-            <?php endforeach; ?>
+            <h2>Truy xuất nguồn gốc</h2>
+            <p>Mỗi sản phẩm được kiểm soát tồn kho và thông tin rõ ràng trước khi đến tay khách hàng.</p>
         </div>
     </div>
 </section>

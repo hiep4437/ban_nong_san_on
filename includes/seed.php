@@ -2,7 +2,7 @@
 /**
  * Idempotent seed helper for the 14-table Oracle agricultural marketplace schema.
  * Seeds demo accounts, categories, certified farm suppliers, products, images,
- * harvest batches (LO_HANG), addresses, and sample reviews only when tables are empty.
+ * products, addresses, and sample reviews only when tables are empty.
  */
 
 declare(strict_types=1);
@@ -45,14 +45,14 @@ function ensure_seeded_database(): void
                 'email' => 'dalatfarm@nongsanxanh.vn',
                 'sdt' => '0912345678',
                 'pass' => 'Farm@123',
-                'vai_tro' => 'NHA_CUNG_CAP',
+                'vai_tro' => 'KHACH_HANG',
             ],
             [
                 'ho_ten' => 'Trần Thị Lan (Vườn Tây Nguyên)',
                 'email' => 'taynguyen@nongsanxanh.vn',
                 'sdt' => '0987654321',
                 'pass' => 'Farm@123',
-                'vai_tro' => 'NHA_CUNG_CAP',
+                'vai_tro' => 'KHACH_HANG',
             ],
             [
                 'ho_ten' => 'Lê Hoàng Nam',
@@ -105,60 +105,6 @@ function ensure_seeded_database(): void
             ]);
         }
 
-        // 2. Suppliers (NHA_CUNG_CAP)
-        $supIds = [];
-        if ((int)$pdo->query('SELECT COUNT(*) FROM NHA_CUNG_CAP')->fetchColumn() === 0) {
-            $suppliers = [
-                [
-                    'key' => 'dalat',
-                    'uid' => $userIds['dalatfarm@nongsanxanh.vn'],
-                    'ten' => 'HTX Nông Nghiệp Sạch Đà Lạt',
-                    'sdt' => '02633888999',
-                    'diachi' => 'Phường 7, TP. Đà Lạt, Lâm Đồng',
-                    'mota' => 'Canh tác rau củ quả ôn đới nhà kính đạt chuẩn VietGAP & hữu cơ.',
-                    'chungnhan' => 'VietGAP, OCOP 4 sao',
-                ],
-                [
-                    'key' => 'taynguyen',
-                    'uid' => $userIds['taynguyen@nongsanxanh.vn'],
-                    'ten' => 'Trang Trại Bơ & Mật Ong Tây Nguyên',
-                    'sdt' => '02623777666',
-                    'diachi' => 'Cư M’gar, Đắk Lắk',
-                    'mota' => 'Chuyên trái cây đặc sản đất đỏ bazan và mật ong hoa cà phê nguyên chất.',
-                    'chungnhan' => 'GlobalGAP, Hữu cơ PGS',
-                ],
-                [
-                    'key' => 'mientay',
-                    'uid' => null,
-                    'ten' => 'Hợp Tác Xã Lúa Tôm & Trái Cây Miền Tây',
-                    'sdt' => '02923666555',
-                    'diachi' => 'Cái Bè, Tiền Giang',
-                    'mota' => 'Cung cấp gạo ST25 lúa tôm, xoài cát Hòa Lộc và bưởi da xanh chuẩn xuất khẩu.',
-                    'chungnhan' => 'VietGAP, Chỉ dẫn địa lý',
-                ],
-            ];
-            $insSup = $pdo->prepare(
-                "INSERT INTO NHA_CUNG_CAP (NGUOI_DUNG_ID, TEN, SO_DIEN_THOAI, DIA_CHI, MO_TA, CHUNG_NHAN, TRANG_THAI)
-                 VALUES (:uid, :ten, :sdt, :diachi, :mota, :chungnhan, 'HOAT_DONG')"
-            );
-            foreach ($suppliers as $s) {
-                $insSup->execute([
-                    ':uid' => $s['uid'],
-                    ':ten' => $s['ten'],
-                    ':sdt' => $s['sdt'],
-                    ':diachi' => $s['diachi'],
-                    ':mota' => $s['mota'],
-                    ':chungnhan' => $s['chungnhan'],
-                ]);
-                $supIds[$s['key']] = db_last_insert_id($pdo, 'NHA_CUNG_CAP');
-            }
-        } else {
-            $rows = $pdo->query('SELECT ID FROM NHA_CUNG_CAP ORDER BY ID')->fetchAll();
-            $supIds['dalat'] = (int)$rows[0]['ID'];
-            $supIds['taynguyen'] = (int)($rows[1]['ID'] ?? $rows[0]['ID']);
-            $supIds['mientay'] = (int)($rows[2]['ID'] ?? $rows[0]['ID']);
-        }
-
         // 3. Categories (DANH_MUC)
         $catIds = [];
         if ((int)$pdo->query('SELECT COUNT(*) FROM DANH_MUC')->fetchColumn() === 0) {
@@ -180,11 +126,10 @@ function ensure_seeded_database(): void
             }
         }
 
-        // 4. Products + Images + Harvest Batches (LO_HANG)
+        // 4. Products + Images + product stock
         $products = [
             [
                 'cat' => 'traicay',
-                'sup' => 'dalat',
                 'ten' => 'Dâu tây Đà Lạt giống Nhật',
                 'mota' => 'Dâu tây chín mọng trồng giá thể sạch trong nhà kính Đà Lạt, vị ngọt thanh và hương thơm tự nhiên, thu hái sáng sớm giao ngay trong ngày.',
                 'don_vi' => 'hộp 500g',
@@ -200,7 +145,6 @@ function ensure_seeded_database(): void
             ],
             [
                 'cat' => 'raucu',
-                'sup' => 'dalat',
                 'ten' => 'Cà chua bi hữu cơ',
                 'mota' => 'Cà chua bi đỏ mọng, vỏ mỏng ngọt giòn, canh tác hữu cơ không thuốc bảo vệ thực vật hóa học. Thích hợp ăn sống, làm salad.',
                 'don_vi' => 'hộp 500g',
@@ -216,7 +160,6 @@ function ensure_seeded_database(): void
             ],
             [
                 'cat' => 'traicay',
-                'sup' => 'taynguyen',
                 'ten' => 'Bơ sáp 034 Tây Nguyên',
                 'mota' => 'Bơ sáp dẻo quánh, cơm vàng ươm béo ngậy, hạt nhỏ, tuyển chọn từ vườn lâu năm trên đất đỏ bazan Đắk Lắk.',
                 'don_vi' => 'kg',
@@ -232,7 +175,6 @@ function ensure_seeded_database(): void
             ],
             [
                 'cat' => 'raucu',
-                'sup' => 'dalat',
                 'ten' => 'Rau cải ngọt VietGAP',
                 'mota' => 'Rau cải ngọt lá xanh non, thu hoạch mỗi sáng, rửa sơ bằng nước sạch và đóng gói thoáng khí, không chất bảo quản.',
                 'don_vi' => 'bó 400g',
@@ -248,7 +190,6 @@ function ensure_seeded_database(): void
             ],
             [
                 'cat' => 'traicay',
-                'sup' => 'mientay',
                 'ten' => 'Cam mật Cao Phong',
                 'mota' => 'Cam mọng nước, tép vàng óng, vị ngọt dịu thanh mát giàu vitamin C, cắt tại vườn đúng độ chín tự nhiên.',
                 'don_vi' => 'kg',
@@ -264,7 +205,6 @@ function ensure_seeded_database(): void
             ],
             [
                 'cat' => 'dacsan',
-                'sup' => 'taynguyen',
                 'ten' => 'Mật ong hoa rừng nguyên chất',
                 'mota' => 'Mật ong nguyên chất 100% khai thác theo mùa hoa rừng Tây Nguyên, sánh đặc, thơm dịu, không pha đường.',
                 'don_vi' => 'chai 500ml',
@@ -280,7 +220,6 @@ function ensure_seeded_database(): void
             ],
             [
                 'cat' => 'gaongucoc',
-                'sup' => 'mientay',
                 'ten' => 'Gạo ST25 Lúa Tôm Sóc Trăng',
                 'mota' => 'Hạt gạo thon dài trắng trong, cơm dẻo mềm thơm mùi lá dứa tự nhiên, canh tác luân canh lúa - tôm sinh thái.',
                 'don_vi' => 'túi 5kg',
@@ -296,7 +235,6 @@ function ensure_seeded_database(): void
             ],
             [
                 'cat' => 'raucu',
-                'sup' => 'dalat',
                 'ten' => 'Cà rốt baby Đà Lạt',
                 'mota' => 'Cà rốt baby giòn ngọt, màu cam đậm giàu beta-carotene, phù hợp nấu súp, ép nước hoặc nướng mật ong.',
                 'don_vi' => 'túi 500g',
@@ -312,7 +250,6 @@ function ensure_seeded_database(): void
             ],
             [
                 'cat' => 'traicay',
-                'sup' => 'mientay',
                 'ten' => 'Xoài cát Hòa Lộc chín cây',
                 'mota' => 'Xoài cát Hòa Lộc Tiền Giang thịt vàng ươm, ít xơ, vị ngọt đậm đà và mùi thơm quyến rũ.',
                 'don_vi' => 'kg',
@@ -328,7 +265,6 @@ function ensure_seeded_database(): void
             ],
             [
                 'cat' => 'giavi',
-                'sup' => 'taynguyen',
                 'ten' => 'Tỏi cô đơn Lý Sơn loại 1',
                 'mota' => 'Tỏi một tép trồng trên đất cát pha tro núi lửa đảo Lý Sơn, tép chắc, thơm nồng và nhiều tinh dầu tự nhiên.',
                 'don_vi' => 'túi 500g',
@@ -344,7 +280,6 @@ function ensure_seeded_database(): void
             ],
             [
                 'cat' => 'raucu',
-                'sup' => 'dalat',
                 'ten' => 'Bông cải xanh hữu cơ',
                 'mota' => 'Bông cải xanh (súp lơ) búp chắc, xanh tươi, giàu chất xơ và vitamin K, cắt mới mỗi ngày tại nông trại.',
                 'don_vi' => 'bông 450g',
@@ -360,7 +295,6 @@ function ensure_seeded_database(): void
             ],
             [
                 'cat' => 'dacsan',
-                'sup' => 'taynguyen',
                 'ten' => 'Hạt điều rang muối Bình Phước',
                 'mota' => 'Hạt điều size W240 nguyên lụa rang củi truyền thống với muối biển, giòn bùi tự nhiên, đóng hộp hút chân không.',
                 'don_vi' => 'hộp 500g',
@@ -377,27 +311,23 @@ function ensure_seeded_database(): void
         ];
 
         $insProd = $pdo->prepare(
-            "INSERT INTO SAN_PHAM (DANH_MUC_ID, NHA_CUNG_CAP_ID, TEN, MO_TA, DON_VI, GIA_BAN, TRANG_THAI)
-             VALUES (:dm, :ncc, :ten, :mota, :donvi, :gia, 'DANG_BAN')"
+            "INSERT INTO SAN_PHAM (DANH_MUC_ID, TEN, MO_TA, DON_VI, GIA_BAN, TON_KHO, TRANG_THAI)
+             VALUES (:dm, :ten, :mota, :donvi, :gia, :tonkho, 'DANG_BAN')"
         );
         $insImg = $pdo->prepare(
             "INSERT INTO ANH_SAN_PHAM (SAN_PHAM_ID, DUONG_DAN, LA_ANH_DAI_DIEN)
              VALUES (:sp, :url, 'Y')"
-        );
-        $insBatch = $pdo->prepare(
-            "INSERT INTO LO_HANG (SAN_PHAM_ID, MA_LO, NOI_TRONG, NGAY_THU_HOACH, NGAY_HET_HAN, SO_LUONG_NHAP, SO_LUONG_CON, GIA_VON)
-             VALUES (:sp, :malo, :noitrong, :thuhoach, :hethan, :slnhap, :slcon, :giavon)"
         );
 
         $firstProductIds = [];
         foreach ($products as $p) {
             $insProd->execute([
                 ':dm' => $catIds[$p['cat']],
-                ':ncc' => $supIds[$p['sup']],
                 ':ten' => $p['ten'],
                 ':mota' => $p['mota'],
                 ':donvi' => $p['don_vi'],
                 ':gia' => $p['gia'],
+                ':tonkho' => $p['sl_con'],
             ]);
             $spId = db_last_insert_id($pdo, 'SAN_PHAM');
             $firstProductIds[] = $spId;
@@ -407,16 +337,6 @@ function ensure_seeded_database(): void
                 ':url' => $p['img'],
             ]);
 
-            $insBatch->execute([
-                ':sp' => $spId,
-                ':malo' => $p['ma_lo'],
-                ':noitrong' => $p['noi_trong'],
-                ':thuhoach' => $p['thu_hoach'],
-                ':hethan' => $p['het_han'],
-                ':slnhap' => $p['sl_nhap'],
-                ':slcon' => $p['sl_con'],
-                ':giavon' => $p['gia_von'],
-            ]);
         }
 
         // Sample reviews from demo customer

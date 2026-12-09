@@ -1,7 +1,7 @@
 <?php
 /**
  * Checkout page: select/enter delivery address (DIA_CHI), choose payment (THANH_TOAN),
- * and atomically place order (DON_HANG, CHI_TIET_DON_HANG, VAN_CHUYEN) with FEFO batch deduction (LO_HANG).
+ * and atomically place order (DON_HANG, CHI_TIET_DON_HANG, VAN_CHUYEN).
  */
 
 declare(strict_types=1);
@@ -103,6 +103,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $sdtNhan = '';
             $diaChiGiao = '';
 
+            // Nếu trình duyệt gửi "new" nhưng người dùng chưa nhập gì,
+            // tự dùng địa chỉ mặc định đã lưu để không chặn đặt hàng.
+            if ($selectedAddrId === 'new') {
+                $newAddressValues = [
+                    trim((string)($_POST['ten_nguoi_nhan'] ?? '')),
+                    trim((string)($_POST['so_dien_thoai'] ?? '')),
+                    trim((string)($_POST['tinh_thanh'] ?? '')),
+                    trim((string)($_POST['quan_huyen'] ?? '')),
+                    trim((string)($_POST['phuong_xa'] ?? '')),
+                    trim((string)($_POST['dia_chi_chi_tiet'] ?? '')),
+                ];
+                if (count(array_filter($newAddressValues, static fn(string $value): bool => $value !== '')) === 0) {
+                    $fallbackStmt = $pdo->prepare(
+                        'SELECT ID FROM DIA_CHI WHERE NGUOI_DUNG_ID = :uid ORDER BY MAC_DINH DESC, ID DESC FETCH FIRST 1 ROW ONLY'
+                    );
+                    $fallbackStmt->execute([':uid' => $uid]);
+                    $fallbackId = $fallbackStmt->fetchColumn();
+                    if ($fallbackId !== false) {
+                        $selectedAddrId = (string)$fallbackId;
+                    }
+                }
+            }
+
             if ($selectedAddrId !== 'new' && ctype_digit($selectedAddrId)) {
                 $aStmt = $pdo->prepare('SELECT * FROM DIA_CHI WHERE ID = :id AND NGUOI_DUNG_ID = :uid');
                 $aStmt->execute([':id' => (int)$selectedAddrId, ':uid' => $uid]);
@@ -198,20 +221,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ]);
             $newOrderId = db_last_insert_id($pdo, 'DON_HANG');
 
-            // Insert CHI_TIET_DON_HANG and deduct LO_HANG batches (FEFO)
+            // Insert order details and deduct product stock.
             $insDetail = $pdo->prepare(
                 'INSERT INTO CHI_TIET_DON_HANG (DON_HANG_ID, SAN_PHAM_ID, TEN_SAN_PHAM, DON_VI, DON_GIA, SO_LUONG, THANH_TIEN)
                  VALUES (:dh, :sp, :ten, :dv, :gia, :sl, :tt)'
             );
-            $lockBatches = $pdo->prepare(
-                "SELECT ID, SO_LUONG_CON
-                 FROM LO_HANG
-                 WHERE SAN_PHAM_ID = :sp AND SO_LUONG_CON > 0
-                   AND (NGAY_HET_HAN IS NULL OR NGAY_HET_HAN >= TRUNC(SYSDATE))
-                 ORDER BY NGAY_HET_HAN ASC NULLS LAST, ID ASC
-                 FOR UPDATE"
-            );
-            $updBatch = $pdo->prepare('UPDATE LO_HANG SET SO_LUONG_CON = :con WHERE ID = :id');
+            $lockStock = $pdo->prepare('SELECT TON_KHO FROM SAN_PHAM WHERE ID = :sp FOR UPDATE');
+            $updStock = $pdo->prepare('UPDATE SAN_PHAM SET TON_KHO = TON_KHO - :qty WHERE ID = :sp');
 
             foreach ($cartRows as $row) {
                 $spId = (int)$row['SAN_PHAM_ID'];
@@ -219,26 +235,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $price = (float)$row['GIA_BAN'];
                 $lineTotal = $need * $price;
 
-                $lockBatches->execute([':sp' => $spId]);
-                $batches = $lockBatches->fetchAll();
-
-                $remaining = $need;
-                foreach ($batches as $b) {
-                    if ($remaining <= 0) {
-                        break;
-                    }
-                    $avail = (float)$b['SO_LUONG_CON'];
-                    $take = min($avail, $remaining);
-                    $updBatch->execute([
-                        ':con' => $avail - $take,
-                        ':id'  => (int)$b['ID'],
-                    ]);
-                    $remaining -= $take;
+                $lockStock->execute([':sp' => $spId]);
+                $available = $lockStock->fetchColumn();
+                if ($available === false || (float)$available < $need) {
+                    throw new RuntimeException("Sản phẩm \"{$row['TEN']}\" không đủ tồn kho.");
                 }
-
-                if ($remaining > 0.0001) {
-                    throw new RuntimeException("Sản phẩm \"{$row['TEN']}\" không đủ tồn kho trong các lô hàng còn hạn.");
-                }
+                $updStock->execute([':qty' => $need, ':sp' => $spId]);
 
                 $insDetail->execute([
                     ':dh'  => $newOrderId,
@@ -300,7 +302,7 @@ require __DIR__ . '/../includes/header.php';
 <div class="container section">
     <div class="page-head">
         <h1><i class="fa-solid fa-box"></i> Xác nhận &amp; Thanh toán</h1>
-        <a href="/cart/index.php" class="btn btn-outline">← Quay lại giỏ hàng</a>
+        <a href="<?= e(app_url('/cart/index.php')) ?>" class="btn btn-outline">← Quay lại giỏ hàng</a>
     </div>
 
     <?php if ($error !== ''): ?>

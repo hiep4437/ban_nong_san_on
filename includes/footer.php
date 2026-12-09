@@ -9,16 +9,16 @@
             </div>
             <p class="footer-desc">
                 Sàn thương mại nông sản sạch trực tiếp từ các hợp tác xã Đà Lạt, Tây Nguyên và Đồng bằng sông Cửu Long.
-                Quản lý tồn kho theo từng lô thu hoạch &amp; chứng nhận VietGAP/GlobalGAP.
+                Quản lý tồn kho chính xác &amp; chứng nhận VietGAP/GlobalGAP.
             </p>
         </div>
         <div>
             <h4>Liên kết nhanh</h4>
             <ul>
-                <li><a href="/index.php">Danh mục nông sản</a></li>
-                <li><a href="/cart/index.php">Giỏ hàng của bạn</a></li>
-                <li><a href="/orders/index.php">Tra cứu đơn hàng</a></li>
-                <li><a href="/admin/index.php">Khu vực quản trị</a></li>
+                <li><a href="<?= e(app_url('/index.php')) ?>">Danh mục nông sản</a></li>
+                <li><a href="<?= e(app_url('/cart/index.php')) ?>">Giỏ hàng của bạn</a></li>
+                <li><a href="<?= e(app_url('/orders/index.php')) ?>">Tra cứu đơn hàng</a></li>
+                <li><a href="<?= e(app_url('/admin/index.php')) ?>">Khu vực quản trị</a></li>
             </ul>
         </div>
         <div>
@@ -38,6 +38,5 @@
 </footer>
 
 <div id="toast-container" class="toast-container"></div>
-<script src="assets/js/app.js"></script>
 </body>
 </html>

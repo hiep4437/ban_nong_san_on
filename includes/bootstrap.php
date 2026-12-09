@@ -28,8 +28,43 @@ function public_asset_path(?string $path): string
     $path = trim((string)$path);
     if ($path === '') return '';
     if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://')) return $path;
-    if (str_starts_with($path, '/')) return $path;
-    return '/' . ltrim($path, '/');
+    return app_url('/' . ltrim($path, '/'));
+}
+
+function app_base_path(): string
+{
+    static $basePath = null;
+    if ($basePath !== null) return $basePath;
+
+    $projectRoot = realpath(dirname(__DIR__));
+    $documentRoot = realpath((string)($_SERVER['DOCUMENT_ROOT'] ?? ''));
+    if ($projectRoot !== false && $documentRoot !== false) {
+        $rootPrefix = rtrim($documentRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+        if (str_starts_with(strtolower($projectRoot . DIRECTORY_SEPARATOR), strtolower($rootPrefix))) {
+            $relative = substr($projectRoot, strlen(rtrim($documentRoot, DIRECTORY_SEPARATOR)));
+            $basePath = '/' . trim(str_replace('\\', '/', $relative), '/');
+            if ($basePath === '/') $basePath = '';
+            return $basePath;
+        }
+    }
+
+    $basePath = '';
+    return $basePath;
+}
+
+function app_url(string $path = ''): string
+{
+    if ($path === '' || $path === '/') return app_base_path() . '/';
+    if (preg_match('/^(?:https?:)?\\/\\//i', $path) || preg_match('/^(?:mailto|tel):/i', $path) || str_starts_with($path, '#')) {
+        return $path;
+    }
+
+    $basePath = app_base_path();
+    $path = '/' . ltrim($path, '/');
+    if ($basePath !== '' && ($path === $basePath || str_starts_with($path, $basePath . '/'))) {
+        return $path;
+    }
+    return $basePath . $path;
 }
 
 function format_vnd(float|int|string|null $amount): string
@@ -178,6 +213,9 @@ function get_flashes(): array
 
 function redirect(string $url): never
 {
+    if (str_starts_with($url, '/') && !str_starts_with($url, '//')) {
+        $url = app_url($url);
+    }
     header('Location: ' . $url);
     exit;
 }
@@ -211,10 +249,10 @@ function is_logged_in(): bool
     return current_user() !== null;
 }
 
-function is_admin_or_supplier(?array $user = null): bool
+function can_access_admin(?array $user = null): bool
 {
     $user = $user ?? current_user();
-    return $user !== null && in_array($user['VAI_TRO'], ['QUAN_TRI', 'NHA_CUNG_CAP'], true);
+    return $user !== null && in_array($user['VAI_TRO'], ['QUAN_TRI', 'NHAN_VIEN'], true);
 }
 
 function require_login(string $redirectTo = '/auth/login.php'): array
@@ -249,7 +287,7 @@ function db_value_label(string $value): string
 
     return match ($value) {
         'QUAN_TRI' => 'Quản trị viên',
-        'NHA_CUNG_CAP' => 'Nhà cung cấp',
+        'NHAN_VIEN' => 'Nhân viên',
         'KHACH_HANG' => 'Khách hàng',
         'HOAT_DONG' => 'Hoạt động',
         'KHOA' => 'Đã khóa',

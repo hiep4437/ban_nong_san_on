@@ -5,13 +5,13 @@ Website bán nông sản sạch xây dựng bằng PHP thuần kết nối trự
 ## Cấu trúc thư mục
 - `config/database.php`: Kết nối Oracle `FREEPDB1` qua PDO ODBC (`UTF-8`), lấy ID tự tăng từ `USER_TAB_IDENTITY_COLS`.
 - `includes/seed.php`: Tự động khởi tạo dữ liệu mẫu vào các bảng khi CSDL còn trống.
-- `includes/bootstrap.php`, `includes/cart_service.php`: Xác thực người dùng, CSRF, đồng bộ giỏ hàng (`GIO_HANG`, `CHI_TIET_GIO_HANG`) và tính tồn kho theo lô (`LO_HANG`).
+- `includes/bootstrap.php`, `includes/cart_service.php`: Xác thực người dùng, CSRF, đồng bộ giỏ hàng (`GIO_HANG`, `CHI_TIET_GIO_HANG`) và tính tồn kho theo sản phẩm (`SAN_PHAM.TON_KHO`).
 - `index.php`: Trang chủ cửa hàng, lọc danh mục (`DANH_MUC`), tìm kiếm, sắp xếp.
-- `product.php`: Chi tiết sản phẩm, thông tin nhà cung cấp (`NHA_CUNG_CAP`), truy xuất lô thu hoạch (`LO_HANG`) và đánh giá (`DANH_GIA`).
+- `product.php`: Chi tiết sản phẩm, thông tin nhà cung cấp (`NHA_CUNG_CAP`) và đánh giá (`DANH_GIA`).
 - `cart.php`, `cart_action.php`: Giỏ hàng (hỗ trợ AJAX).
-- `checkout.php`: Thanh toán, chọn/lưu địa chỉ (`DIA_CHI`), trừ tồn kho FEFO trên `LO_HANG`, tạo `DON_HANG`, `CHI_TIET_DON_HANG`, `THANH_TOAN`, `VAN_CHUYEN`.
-- `orders.php`: Theo dõi đơn hàng và hủy đơn (hoàn lại tồn kho vào `LO_HANG`).
-- `admin.php`: Quản lý đơn hàng, sản phẩm và nhập lô thu hoạch mới.
+- `checkout.php`: Thanh toán, chọn/lưu địa chỉ (`DIA_CHI`), trừ tồn kho trên `SAN_PHAM`, tạo `DON_HANG`, `CHI_TIET_DON_HANG`, `THANH_TOAN`, `VAN_CHUYEN`.
+- `orders.php`: Theo dõi đơn hàng và hủy đơn (hoàn lại tồn kho sản phẩm).
+- `admin.php`: Quản lý đơn hàng và sản phẩm.
 
 ## Cách chạy nhanh
 1. Chạy file `start-server.bat` (mở PHP built-in server với `-d extension=pdo_odbc` tại `http://127.0.0.1:8000`).

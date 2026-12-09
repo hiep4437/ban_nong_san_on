@@ -23,7 +23,7 @@ require __DIR__ . '/../includes/header.php';
 <div class="container section">
     <div class="page-head">
         <h1><i class="fa-solid fa-cart-shopping"></i> Giỏ hàng của bạn</h1>
-        <a href="/catalog/index.php" class="btn btn-outline">← Tiếp tục mua sắm</a>
+        <a href="<?= e(app_url('/catalog/index.php')) ?>" class="btn btn-outline">← Tiếp tục mua sắm</a>
     </div>
 
     <?php if (empty($items)): ?>
@@ -31,7 +31,7 @@ require __DIR__ . '/../includes/header.php';
             <div class="empty-icon"><i class="fa-solid fa-basket-shopping"></i></div>
             <h3>Giỏ hàng đang trống</h3>
             <p>Hãy chọn những loại rau củ, trái cây tươi ngon cho gia đình bạn.</p>
-            <a href="/catalog/index.php" class="btn btn-primary">Khám phá nông sản ngay</a>
+            <a href="<?= e(app_url('/catalog/index.php')) ?>" class="btn btn-primary">Khám phá nông sản ngay</a>
         </div>
     <?php else: ?>
         <div class="cart-layout">
@@ -55,14 +55,14 @@ require __DIR__ . '/../includes/header.php';
                                         <div class="cart-prod">
                                             <img src="<?= e($img) ?>" alt="<?= e($it['TEN']) ?>">
                                             <div>
-                                                <a href="/catalog/product.php?id=<?= (int)$it['ID'] ?>"><strong><?= e($it['TEN']) ?></strong></a>
-                                                <div class="muted small"><?= e($it['TEN_NHA_CUNG_CAP']) ?> • Còn <?= format_qty($it['TON_KHO']) ?> <?= e($it['DON_VI']) ?></div>
+                                                <a href="<?= e(app_url('/catalog/product.php')) ?>?id=<?= (int)$it['ID'] ?>"><strong><?= e($it['TEN']) ?></strong></a>
+                                                <div class="muted small"><?= e($it['TEN_DANH_MUC']) ?> • Còn <?= format_qty($it['TON_KHO']) ?> <?= e($it['DON_VI']) ?></div>
                                             </div>
                                         </div>
                                     </td>
                                     <td><?= format_vnd($it['GIA_BAN']) ?><div class="muted small">/ <?= e($it['DON_VI']) ?></div></td>
                                     <td>
-                                        <form method="post" action="/cart/action.php" class="inline-qty-form">
+                                        <form method="post" action="<?= e(app_url('/cart/action.php')) ?>" class="inline-qty-form">
                                             <?= csrf_field() ?>
                                             <input type="hidden" name="action" value="update">
                                             <input type="hidden" name="product_id" value="<?= (int)$it['ID'] ?>">
@@ -73,7 +73,7 @@ require __DIR__ . '/../includes/header.php';
                                     </td>
                                     <td><strong><?= format_vnd($it['THANH_TIEN']) ?></strong></td>
                                     <td>
-                                        <form method="post" action="/cart/action.php">
+                                        <form method="post" action="<?= e(app_url('/cart/action.php')) ?>">
                                             <?= csrf_field() ?>
                                             <input type="hidden" name="action" value="remove">
                                             <input type="hidden" name="product_id" value="<?= (int)$it['ID'] ?>">
@@ -110,9 +110,9 @@ require __DIR__ . '/../includes/header.php';
                 </div>
 
                 <?php if (is_logged_in()): ?>
-                    <a href="/checkout/index.php" class="btn btn-primary btn-block btn-lg">Tiến hành đặt hàng</a>
+                    <a href="<?= e(app_url('/checkout/index.php')) ?>" class="btn btn-primary btn-block btn-lg">Tiến hành đặt hàng</a>
                 <?php else: ?>
-                    <a href="/auth/login.php?next=/checkout/index.php" class="btn btn-primary btn-block btn-lg">Đăng nhập để đặt hàng</a>
+                    <a href="<?= e(app_url('/auth/login.php?next=/checkout/index.php')) ?>" class="btn btn-primary btn-block btn-lg">Đăng nhập để đặt hàng</a>
                     <p class="muted small text-center mt-2">Giỏ hàng của bạn sẽ được giữ nguyên sau khi đăng nhập.</p>
                 <?php endif; ?>
             </aside>

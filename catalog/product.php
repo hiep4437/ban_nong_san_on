@@ -1,6 +1,6 @@
 <?php
 /**
- * Product detail page: images, supplier details, harvest batches (LO_HANG), add to cart, and reviews (DANH_GIA).
+ * Product detail page: images, supplier details, stock, add to cart, and reviews (DANH_GIA).
  */
 
 declare(strict_types=1);
@@ -37,12 +37,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['form_type'] ?? '') === 're
 }
 
 $stmt = $pdo->prepare(
-    "SELECT sp.*, dm.TEN AS TEN_DANH_MUC,
-            ncc.TEN AS TEN_NHA_CUNG_CAP, ncc.DIA_CHI AS DIA_CHI_NCC,
-            ncc.SO_DIEN_THOAI AS SDT_NCC, ncc.CHUNG_NHAN, ncc.MO_TA AS MO_TA_NCC
+    "SELECT sp.*, dm.TEN AS TEN_DANH_MUC
      FROM SAN_PHAM sp
      JOIN DANH_MUC dm ON dm.ID = sp.DANH_MUC_ID
-     JOIN NHA_CUNG_CAP ncc ON ncc.ID = sp.NHA_CUNG_CAP_ID
      WHERE sp.ID = :id"
 );
 $stmt->execute([':id' => $id]);
@@ -60,20 +57,7 @@ $imgStmt->execute([':id' => $id]);
 $images = $imgStmt->fetchAll();
 $mainImg = public_asset_path($images[0]['DUONG_DAN'] ?? 'uploads/products/product-05.jpg');
 
-$batchStmt = $pdo->prepare(
-    "SELECT MA_LO, NOI_TRONG, NGAY_THU_HOACH, NGAY_HET_HAN, SO_LUONG_CON
-     FROM LO_HANG
-     WHERE SAN_PHAM_ID = :id AND SO_LUONG_CON > 0
-       AND (NGAY_HET_HAN IS NULL OR NGAY_HET_HAN >= TRUNC(SYSDATE))
-     ORDER BY NGAY_HET_HAN ASC NULLS LAST, ID ASC"
-);
-$batchStmt->execute([':id' => $id]);
-$batches = $batchStmt->fetchAll();
-
-$totalStock = 0.0;
-foreach ($batches as $b) {
-    $totalStock += (float)$b['SO_LUONG_CON'];
-}
+$totalStock = (float)($product['TON_KHO'] ?? 0);
 
 $revStmt = $pdo->prepare(
     "SELECT dg.SO_SAO, dg.NOI_DUNG, dg.NGAY_TAO, nd.HO_TEN
@@ -97,8 +81,8 @@ require __DIR__ . '/../includes/header.php';
 
 <div class="container section">
     <nav class="breadcrumb">
-        <a href="/catalog/index.php">Trang chủ</a> /
-        <a href="/catalog/index.php?cat=<?= (int)$product['DANH_MUC_ID'] ?>"><?= e($product['TEN_DANH_MUC']) ?></a> /
+        <a href="<?= e(app_url('/catalog/index.php')) ?>">Trang chủ</a> /
+        <a href="<?= e(app_url('/catalog/index.php')) ?>?cat=<?= (int)$product['DANH_MUC_ID'] ?>"><?= e($product['TEN_DANH_MUC']) ?></a> /
         <span><?= e($product['TEN']) ?></span>
     </nav>
 
@@ -119,9 +103,7 @@ require __DIR__ . '/../includes/header.php';
         <div class="detail-info">
             <div class="detail-badges">
                 <span class="badge badge-success"><?= e($product['TEN_DANH_MUC']) ?></span>
-                <?php if ($product['CHUNG_NHAN']): ?>
-                    <span class="badge badge-info"><i class="fa-solid fa-circle-check"></i> <?= e($product['CHUNG_NHAN']) ?></span>
-                <?php endif; ?>
+
             </div>
 
             <h1><?= e($product['TEN']) ?></h1>
@@ -149,11 +131,11 @@ require __DIR__ . '/../includes/header.php';
 
             <p class="detail-desc"><?= nl2br(e($product['MO_TA'])) ?></p>
 
-            <form method="post" action="/cart/action.php" class="detail-buy-form js-ajax-cart">
+            <form method="post" action="<?= e(app_url('/cart/action.php')) ?>" class="detail-buy-form">
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="add">
                 <input type="hidden" name="product_id" value="<?= (int)$product['ID'] ?>">
-                <input type="hidden" name="return_url" value="product.php?id=<?= (int)$product['ID'] ?>">
+                <input type="hidden" name="return_url" value="/catalog/product.php?id=<?= (int)$product['ID'] ?>">
                 <div class="qty-control">
                     <label for="qty">Số lượng:</label>
                     <input type="number" id="qty" name="quantity" value="1" min="1" max="<?= max(1, (int)$totalStock) ?>" step="1">
@@ -162,52 +144,7 @@ require __DIR__ . '/../includes/header.php';
                     <i class="fa-solid fa-cart-plus"></i> Thêm vào giỏ hàng
                 </button>
             </form>
-
-            <div class="supplier-box">
-                <h3><i class="fa-solid fa-house-chimney"></i> Nhà cung cấp: <?= e($product['TEN_NHA_CUNG_CAP']) ?></h3>
-                <p><strong>Địa chỉ:</strong> <?= e($product['DIA_CHI_NCC']) ?></p>
-                <?php if ($product['SDT_NCC']): ?>
-                    <p><strong>Liên hệ:</strong> <?= e($product['SDT_NCC']) ?></p>
-                <?php endif; ?>
-                <?php if ($product['MO_TA_NCC']): ?>
-                    <p><?= e($product['MO_TA_NCC']) ?></p>
-                <?php endif; ?>
-            </div>
-        </div>
-    </div>
-
-    <div class="card section-gap">
-        <div class="card-header">
-            <h2><i class="fa-solid fa-boxes-stacked"></i> Truy xuất nguồn gốc lô thu hoạch (LO_HANG)</h2>
-        </div>
-        <?php if (empty($batches)): ?>
-            <p class="muted">Hiện chưa có lô hàng khả dụng.</p>
-        <?php else: ?>
-            <div class="table-responsive">
-                <table class="table">
-                    <thead>
-                        <tr>
-                            <th>Mã lô</th>
-                            <th>Vùng trồng / Nơi thu hoạch</th>
-                            <th>Ngày thu hoạch</th>
-                            <th>Hạn sử dụng</th>
-                            <th>Số lượng còn</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php foreach ($batches as $b): ?>
-                            <tr>
-                                <td><code><?= e($b['MA_LO']) ?></code></td>
-                                <td><?= e($b['NOI_TRONG'] ?: '—') ?></td>
-                                <td><?= format_oracle_date($b['NGAY_THU_HOACH']) ?></td>
-                                <td><?= format_oracle_date($b['NGAY_HET_HAN']) ?></td>
-                                <td><strong><?= format_qty($b['SO_LUONG_CON']) ?> <?= e($product['DON_VI']) ?></strong></td>
-                            </tr>
-                        <?php endforeach; ?>
-                    </tbody>
-                </table>
-            </div>
-        <?php endif; ?>
+</div>
     </div>
 
     <div class="card section-gap" id="reviews">
@@ -238,7 +175,7 @@ require __DIR__ . '/../includes/header.php';
                 <button type="submit" class="btn btn-primary">Gửi đánh giá</button>
             </form>
         <?php else: ?>
-            <p class="muted"><a href="/auth/login.php">Đăng nhập</a> để gửi đánh giá sản phẩm này.</p>
+            <p class="muted"><a href="<?= e(app_url('/auth/login.php')) ?>">Đăng nhập</a> để gửi đánh giá sản phẩm này.</p>
         <?php endif; ?>
 
         <div class="review-list">

@@ -73,7 +73,7 @@ require __DIR__ . '/../includes/header.php';
             <button type="submit" class="btn btn-primary btn-block btn-lg">Đăng nhập</button>
         </form>
 
-        <p class="auth-switch">Chưa có tài khoản? <a href="/auth/register.php">Đăng ký ngay</a></p>
+        <p class="auth-switch">Chưa có tài khoản? <a href="<?= e(app_url('/auth/register.php')) ?>">Đăng ký ngay</a></p>
 
         <div class="demo-box">
             <strong>Tài khoản trải nghiệm sẵn trong Oracle:</strong>

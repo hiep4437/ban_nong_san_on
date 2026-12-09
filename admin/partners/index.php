@@ -1,3 +1,4 @@
 <?php
-$_GET['tab']='partners';
-require dirname(__DIR__) . '/index.php';
+declare(strict_types=1);
+require_once __DIR__ . '/../../includes/bootstrap.php';
+redirect('/admin/index.php');

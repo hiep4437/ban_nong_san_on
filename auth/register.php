@@ -28,6 +28,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Vui lòng nhập đầy đủ họ tên, email và mật khẩu.';
     } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
         $error = 'Địa chỉ email không hợp lệ.';
+    } elseif ($sdt !== '' && !preg_match('/^[0-9+().\s-]{7,20}$/', $sdt)) {
+        $error = 'Số điện thoại không hợp lệ.';
     } elseif (strlen($pass) < 6) {
         $error = 'Mật khẩu cần tối thiểu 6 ký tự.';
     } elseif ($pass !== $pass2) {
@@ -38,23 +40,42 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $chk->execute([':email' => $email]);
         if ((int)$chk->fetchColumn() > 0) {
             $error = 'Email này đã được đăng ký trước đó.';
-        } else {
-            $ins = $pdo->prepare(
-                "INSERT INTO NGUOI_DUNG (HO_TEN, EMAIL, SO_DIEN_THOAI, MAT_KHAU_HASH, VAI_TRO, TRANG_THAI)
-                 VALUES (:ten, :email, :sdt, :hash, 'KHACH_HANG', 'HOAT_DONG')"
-            );
-            $ins->execute([
-                ':ten' => $hoTen,
-                ':email' => $email,
-                ':sdt' => $sdt !== '' ? $sdt : null,
-                ':hash' => password_hash($pass, PASSWORD_DEFAULT),
-            ]);
-            $newUserId = db_last_insert_id($pdo, 'NGUOI_DUNG');
-            login_user($newUserId);
-            set_flash('success', 'Đăng ký tài khoản thành công!');
-            redirect('/index.php');
+        } elseif ($sdt !== '') {
+            $phoneChk = $pdo->prepare('SELECT COUNT(*) FROM NGUOI_DUNG WHERE SO_DIEN_THOAI = :sdt');
+            $phoneChk->execute([':sdt' => $sdt]);
+            if ((int)$phoneChk->fetchColumn() > 0) {
+                $error = 'Số điện thoại này đã được đăng ký trước đó.';
+            }
         }
+
+        if ($error === '') {
+            try {
+                $ins = $pdo->prepare(
+                    "INSERT INTO NGUOI_DUNG (HO_TEN, EMAIL, SO_DIEN_THOAI, MAT_KHAU_HASH, VAI_TRO, TRANG_THAI)
+                     VALUES (:ten, :email, :sdt, :hash, 'KHACH_HANG', 'HOAT_DONG')"
+                );
+                $ins->execute([
+                    ':ten' => $hoTen,
+                    ':email' => $email,
+                    ':sdt' => $sdt !== '' ? $sdt : null,
+                    ':hash' => password_hash($pass, PASSWORD_DEFAULT),
+                ]);
+                $newUserId = db_last_insert_id($pdo, 'NGUOI_DUNG');
+                login_user($newUserId);
+                set_flash('success', 'Đăng ký tài khoản thành công!');
+                redirect('/index.php');
+            } catch (PDOException $exception) {
+                if (str_contains($exception->getMessage(), 'UQ_ND_SDT')) {
+                    $error = 'Số điện thoại này đã được đăng ký trước đó.';
+                } elseif (str_contains($exception->getMessage(), 'UQ_ND_EMAIL')) {
+                    $error = 'Email này đã được đăng ký trước đó.';
+                } else {
+                    error_log('Registration failed: ' . $exception->getMessage());
+                    $error = 'Không thể đăng ký lúc này. Vui lòng thử lại.';
+                }
+            }
     }
+}
 }
 
 $pageTitle = 'Đăng ký — Nông Sản Xanh';
@@ -96,7 +117,7 @@ require __DIR__ . '/../includes/header.php';
             <button type="submit" class="btn btn-primary btn-block btn-lg">Đăng ký</button>
         </form>
 
-        <p class="auth-switch">Đã có tài khoản? <a href="/auth/login.php">Đăng nhập</a></p>
+        <p class="auth-switch">Đã có tài khoản? <a href="<?= e(app_url('/auth/login.php')) ?>">Đăng nhập</a></p>
     </div>
 </div>
 

@@ -1,6 +1,6 @@
 <?php
 /**
- * Cart & Inventory service backed by Oracle GIO_HANG / CHI_TIET_GIO_HANG / LO_HANG.
+ * Cart & Inventory service backed by Oracle GIO_HANG / CHI_TIET_GIO_HANG and SAN_PHAM.TON_KHO.
  * Guests use $_SESSION['guest_cart'], seamlessly merged into Oracle on login.
  */
 
@@ -9,11 +9,7 @@ declare(strict_types=1);
 function get_product_available_stock(int $productId): float
 {
     $stmt = db()->prepare(
-        "SELECT NVL(SUM(SO_LUONG_CON), 0)
-         FROM LO_HANG
-         WHERE SAN_PHAM_ID = :sp_id
-           AND SO_LUONG_CON > 0
-           AND (NGAY_HET_HAN IS NULL OR NGAY_HET_HAN >= TRUNC(SYSDATE))"
+        'SELECT NVL(TON_KHO, 0) FROM SAN_PHAM WHERE ID = :sp_id'
     );
     $stmt->execute([':sp_id' => $productId]);
     return (float)$stmt->fetchColumn();
@@ -185,6 +181,28 @@ function cart_remove_item(int $productId): array
     return ['ok' => true, 'message' => 'Đã xóa sản phẩm khỏi giỏ hàng.'];
 }
 
+/** Restore canceled-order quantities to the product stock. */
+function restore_order_stock(PDO $pdo, int $orderId): void
+{
+    $itemsStmt = $pdo->prepare(
+        'SELECT SAN_PHAM_ID, SO_LUONG
+         FROM CHI_TIET_DON_HANG
+         WHERE DON_HANG_ID = :order_id
+         ORDER BY ID'
+    );
+    $itemsStmt->execute([':order_id' => $orderId]);
+
+    $stockStmt = $pdo->prepare('SELECT TON_KHO FROM SAN_PHAM WHERE ID = :product_id FOR UPDATE');
+    $updateStock = $pdo->prepare('UPDATE SAN_PHAM SET TON_KHO = TON_KHO + :qty WHERE ID = :product_id');
+
+    foreach ($itemsStmt->fetchAll() as $item) {
+        $remaining = (float)$item['SO_LUONG'];
+        $stockStmt->execute([':product_id' => (int)$item['SAN_PHAM_ID']]);
+        if ($stockStmt->fetchColumn() === false) throw new RuntimeException('Không tìm thấy sản phẩm để hoàn tồn kho.');
+        $updateStock->execute([':qty' => $remaining, ':product_id' => (int)$item['SAN_PHAM_ID']]);
+    }
+}
+
 function cart_get_items(): array
 {
     $pdo = db();
@@ -208,15 +226,10 @@ function cart_get_items(): array
         }
         $sql = "SELECT sp.ID, sp.TEN, sp.DON_VI, sp.GIA_BAN, sp.TRANG_THAI,
                        dm.TEN AS TEN_DANH_MUC,
-                       ncc.TEN AS TEN_NHA_CUNG_CAP,
                        (SELECT MAX(a.DUONG_DAN) FROM ANH_SAN_PHAM a WHERE a.SAN_PHAM_ID = sp.ID AND a.LA_ANH_DAI_DIEN = 'Y') AS ANH_URL,
-                       (SELECT NVL(SUM(lh.SO_LUONG_CON), 0)
-                        FROM LO_HANG lh
-                        WHERE lh.SAN_PHAM_ID = sp.ID AND lh.SO_LUONG_CON > 0
-                          AND (lh.NGAY_HET_HAN IS NULL OR lh.NGAY_HET_HAN >= TRUNC(SYSDATE))) AS TON_KHO
+                        NVL(sp.TON_KHO, 0) AS TON_KHO
                 FROM SAN_PHAM sp
                 JOIN DANH_MUC dm ON dm.ID = sp.DANH_MUC_ID
-                JOIN NHA_CUNG_CAP ncc ON ncc.ID = sp.NHA_CUNG_CAP_ID
                 WHERE sp.ID IN (" . implode(',', $placeholders) . ")";
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
@@ -237,17 +250,12 @@ function cart_get_items(): array
                    ct.SO_LUONG,
                    (ct.SO_LUONG * sp.GIA_BAN) AS THANH_TIEN,
                    dm.TEN AS TEN_DANH_MUC,
-                   ncc.TEN AS TEN_NHA_CUNG_CAP,
                    (SELECT MAX(a.DUONG_DAN) FROM ANH_SAN_PHAM a WHERE a.SAN_PHAM_ID = sp.ID AND a.LA_ANH_DAI_DIEN = 'Y') AS ANH_URL,
-                   (SELECT NVL(SUM(lh.SO_LUONG_CON), 0)
-                    FROM LO_HANG lh
-                    WHERE lh.SAN_PHAM_ID = sp.ID AND lh.SO_LUONG_CON > 0
-                      AND (lh.NGAY_HET_HAN IS NULL OR lh.NGAY_HET_HAN >= TRUNC(SYSDATE))) AS TON_KHO
+                    NVL(sp.TON_KHO, 0) AS TON_KHO
             FROM GIO_HANG gh
             JOIN CHI_TIET_GIO_HANG ct ON ct.GIO_HANG_ID = gh.ID
             JOIN SAN_PHAM sp ON sp.ID = ct.SAN_PHAM_ID
             JOIN DANH_MUC dm ON dm.ID = sp.DANH_MUC_ID
-            JOIN NHA_CUNG_CAP ncc ON ncc.ID = sp.NHA_CUNG_CAP_ID
             WHERE gh.NGUOI_DUNG_ID = :uid
             ORDER BY sp.TEN";
     $stmt = $pdo->prepare($sql);
