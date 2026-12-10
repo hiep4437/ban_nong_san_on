@@ -39,8 +39,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if ($action === 'update_order') {
-            if ($role !== 'QUAN_TRI') {
-                throw new RuntimeException('Chỉ quản trị viên mới được cập nhật đơn hàng.');
+            if (!in_array($role, ['QUAN_TRI', 'NHAN_VIEN'], true)) {
+                throw new RuntimeException('Bạn không có quyền cập nhật đơn hàng.');
             }
             $orderId = (int)($_POST['order_id'] ?? 0);
             $orderStatus = (string)($_POST['order_status'] ?? '');
@@ -99,10 +99,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($password) < 6) {
                 throw new RuntimeException('Họ tên, email và mật khẩu chưa hợp lệ.');
             }
-            $pdo->prepare("INSERT INTO NGUOI_DUNG (HO_TEN, EMAIL, SO_DIEN_THOAI, MAT_KHAU_HASH, VAI_TRO, TRANG_THAI)
+            $pdo->prepare("INSERT INTO NGUOI_DUNG (HO_TEN, EMAIL, SO_DIEN_THOAI, MAT_KHAU, VAI_TRO, TRANG_THAI)
                            VALUES (:name, :email, :phone, :hash, :role, :status)")
                 ->execute([':name'=>$name, ':email'=>$email, ':phone'=>$phone ?: null,
-                           ':hash'=>password_hash($password, PASSWORD_DEFAULT), ':role'=>$roleValue, ':status'=>$status]);
+                           ':hash'=>$password, ':role'=>$roleValue, ':status'=>$status]);
             set_flash('success', 'Đã thêm tài khoản.');
             redirect('/admin/users/index.php');
         }
@@ -120,9 +120,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             if ($password !== '') {
                 $pdo->prepare('UPDATE NGUOI_DUNG SET HO_TEN=:name, EMAIL=:email, SO_DIEN_THOAI=:phone,
-                              MAT_KHAU_HASH=:hash, VAI_TRO=:role, TRANG_THAI=:status WHERE ID=:id')
+                              MAT_KHAU=:hash, VAI_TRO=:role, TRANG_THAI=:status WHERE ID=:id')
                     ->execute([':name'=>$name, ':email'=>$email, ':phone'=>$phone ?: null,
-                               ':hash'=>password_hash($password, PASSWORD_DEFAULT), ':role'=>$roleValue, ':status'=>$status, ':id'=>$id]);
+                               ':hash'=>$password, ':role'=>$roleValue, ':status'=>$status, ':id'=>$id]);
             } else {
                 $pdo->prepare('UPDATE NGUOI_DUNG SET HO_TEN=:name, EMAIL=:email, SO_DIEN_THOAI=:phone,
                               VAI_TRO=:role, TRANG_THAI=:status WHERE ID=:id')

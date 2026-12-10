@@ -28,12 +28,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Vui lòng nhập đầy đủ email và mật khẩu.';
     } else {
         $stmt = db()->prepare(
-            'SELECT ID, HO_TEN, MAT_KHAU_HASH, TRANG_THAI FROM NGUOI_DUNG WHERE LOWER(EMAIL) = LOWER(:email)'
+            'SELECT ID, HO_TEN, MAT_KHAU, TRANG_THAI FROM NGUOI_DUNG WHERE LOWER(EMAIL) = LOWER(:email)'
         );
         $stmt->execute([':email' => $email]);
         $user = $stmt->fetch();
 
-        if (!$user || !password_verify($password, $user['MAT_KHAU_HASH'])) {
+        if (!$user || $password !== (string)$user['MAT_KHAU']) {
             $error = 'Email hoặc mật khẩu không chính xác.';
         } elseif ($user['TRANG_THAI'] !== 'HOAT_DONG') {
             $error = 'Tài khoản này đang bị khóa. Vui lòng liên hệ quản trị viên.';
@@ -80,7 +80,6 @@ require __DIR__ . '/../includes/header.php';
             <ul>
                 <li>Khách hàng: <code>khachhang@nongsanxanh.vn</code> / <code>Khach@123</code></li>
                 <li>Quản trị viên: <code>admin@nongsanxanh.vn</code> / <code>Admin@123</code></li>
-                <li>Nhà vườn Đà Lạt: <code>dalatfarm@nongsanxanh.vn</code> / <code>Farm@123</code></li>
             </ul>
         </div>
     </div>

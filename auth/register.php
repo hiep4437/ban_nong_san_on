@@ -51,14 +51,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($error === '') {
             try {
                 $ins = $pdo->prepare(
-                    "INSERT INTO NGUOI_DUNG (HO_TEN, EMAIL, SO_DIEN_THOAI, MAT_KHAU_HASH, VAI_TRO, TRANG_THAI)
+                    "INSERT INTO NGUOI_DUNG (HO_TEN, EMAIL, SO_DIEN_THOAI, MAT_KHAU, VAI_TRO, TRANG_THAI)
                      VALUES (:ten, :email, :sdt, :hash, 'KHACH_HANG', 'HOAT_DONG')"
                 );
                 $ins->execute([
                     ':ten' => $hoTen,
                     ':email' => $email,
                     ':sdt' => $sdt !== '' ? $sdt : null,
-                    ':hash' => password_hash($pass, PASSWORD_DEFAULT),
+                    ':hash' => $pass,
                 ]);
                 $newUserId = db_last_insert_id($pdo, 'NGUOI_DUNG');
                 login_user($newUserId);

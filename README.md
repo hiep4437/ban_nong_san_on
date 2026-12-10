@@ -17,6 +17,13 @@ Website bán nông sản sạch xây dựng bằng PHP thuần kết nối trự
 1. Chạy file `start-server.bat` (mở PHP built-in server với `-d extension=pdo_odbc` tại `http://127.0.0.1:8000`).
 2. Hoặc nếu chạy qua XAMPP Apache, hãy mở `D:\xampp\php\php.ini` và bỏ dấu `;` trước dòng `extension=pdo_odbc`, sau đó khởi động lại Apache.
 
+### Sửa ORA-00001 khi tạo đơn hàng sau khi restore dữ liệu
+
+Nếu gặp lỗi `unique constraint ... DON_HANG ... (ID)` khi checkout, hãy chạy migration
+`database/migrations/2026-12-10-sync-identity-sequences.sql` bằng schema `NONGSAN`.
+Migration này đồng bộ identity sequence với `MAX(DON_HANG.ID)`; không cần sửa câu
+`INSERT` trong `checkout/index.php`.
+
 ## Tài khoản mẫu (tự động tạo trong bảng `NGUOI_DUNG`)
 - Khách hàng: `khachhang@nongsanxanh.vn` / `Khach@123`
 - Quản trị viên: `admin@nongsanxanh.vn` / `Admin@123`

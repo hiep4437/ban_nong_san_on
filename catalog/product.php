@@ -13,29 +13,6 @@ if ($id <= 0) {
     redirect('/catalog/index.php');
 }
 
-// Handle review submission
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['form_type'] ?? '') === 'review') {
-    verify_csrf();
-    $user = require_login('/auth/login.php');
-    $rating = max(1, min(5, (int)($_POST['so_sao'] ?? 5)));
-    $content = trim((string)($_POST['noi_dung'] ?? ''));
-
-    $existsStmt = $pdo->prepare('SELECT ID FROM DANH_GIA WHERE NGUOI_DUNG_ID = :uid AND SAN_PHAM_ID = :spid');
-    $existsStmt->execute([':uid' => (int)$user['ID'], ':spid' => $id]);
-    $revId = $existsStmt->fetchColumn();
-
-    if ($revId) {
-        $pdo->prepare('UPDATE DANH_GIA SET SO_SAO = :sao, NOI_DUNG = :nd, NGAY_TAO = SYSTIMESTAMP WHERE ID = :id')
-            ->execute([':sao' => $rating, ':nd' => $content, ':id' => (int)$revId]);
-        set_flash('success', 'Đã cập nhật đánh giá của bạn.');
-    } else {
-        $pdo->prepare('INSERT INTO DANH_GIA (NGUOI_DUNG_ID, SAN_PHAM_ID, SO_SAO, NOI_DUNG) VALUES (:uid, :spid, :sao, :nd)')
-            ->execute([':uid' => (int)$user['ID'], ':spid' => $id, ':sao' => $rating, ':nd' => $content]);
-        set_flash('success', 'Cảm ơn bạn đã gửi đánh giá sản phẩm!');
-    }
-    redirect('/catalog/product.php?id=' . $id . '#reviews');
-}
-
 $stmt = $pdo->prepare(
     "SELECT sp.*, dm.TEN AS TEN_DANH_MUC
      FROM SAN_PHAM sp
@@ -152,31 +129,7 @@ require __DIR__ . '/../includes/header.php';
             <h2>⭐ Đánh giá từ khách hàng (<?= count($reviews) ?>)</h2>
         </div>
 
-        <?php if (is_logged_in()): ?>
-            <form method="post" class="review-form">
-                <?= csrf_field() ?>
-                <input type="hidden" name="form_type" value="review">
-                <div class="form-row">
-                    <div class="form-group">
-                        <label for="so_sao">Số sao</label>
-                        <select name="so_sao" id="so_sao">
-                            <option value="5">5 sao — Tuyệt vời</option>
-                            <option value="4">4 sao — Rất ngon</option>
-                            <option value="3">3 sao — Khá ổn</option>
-                            <option value="2">2 sao — Chưa hài lòng</option>
-                            <option value="1">1 sao — Kém</option>
-                        </select>
-                    </div>
-                </div>
-                <div class="form-group">
-                    <label for="noi_dung">Nhận xét của bạn</label>
-                    <textarea name="noi_dung" id="noi_dung" rows="3" placeholder="Chia sẻ cảm nhận về độ tươi, đóng gói và hương vị..." required></textarea>
-                </div>
-                <button type="submit" class="btn btn-primary">Gửi đánh giá</button>
-            </form>
-        <?php else: ?>
-            <p class="muted"><a href="<?= e(app_url('/auth/login.php')) ?>">Đăng nhập</a> để gửi đánh giá sản phẩm này.</p>
-        <?php endif; ?>
+        <p class="muted">Bạn có thể đánh giá sau khi đơn hàng được giao thành công. Hãy mở mục <a href="<?= e(app_url('/orders/index.php')) ?>">Đơn hàng của tôi</a> để gửi hoặc cập nhật đánh giá.</p>
 
         <div class="review-list">
             <?php if (empty($reviews)): ?>

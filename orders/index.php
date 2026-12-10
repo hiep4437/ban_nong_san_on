@@ -10,6 +10,9 @@ require_once __DIR__ . '/../includes/bootstrap.php';
 $user = require_login('/auth/login.php?next=/orders/index.php');
 $pdo = db();
 $uid = (int)$user['ID'];
+$hasOrderReviewColumn = (int)$pdo->query(
+    "SELECT COUNT(*) FROM USER_TAB_COLUMNS WHERE TABLE_NAME = 'DANH_GIA' AND COLUMN_NAME = 'DON_HANG_ID'"
+)->fetchColumn() > 0;
 
 // Cancel order if still CHO_XAC_NHAN
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'cancel') {
@@ -43,6 +46,66 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'cance
     redirect('/orders/index.php');
 }
 
+// Chỉ khách đã nhận hàng mới được đánh giá sản phẩm trong đơn.
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'review') {
+    verify_csrf();
+    $orderId = (int)($_POST['order_id'] ?? 0);
+    $productId = (int)($_POST['product_id'] ?? 0);
+    $rating = max(1, min(5, (int)($_POST['so_sao'] ?? 5)));
+    $content = trim((string)($_POST['noi_dung'] ?? ''));
+
+    try {
+        if (!$hasOrderReviewColumn) {
+            throw new RuntimeException('Cơ sở dữ liệu chưa cập nhật chức năng đánh giá đơn hàng. Hãy chạy migration 2026-12-09-order-reviews.sql.');
+        }
+        if ($orderId <= 0 || $productId <= 0 || $content === '') {
+            throw new RuntimeException('Vui lòng chọn số sao và nhập nhận xét.');
+        }
+
+        $itemStmt = $pdo->prepare(
+            "SELECT 1 FROM DON_HANG dh
+             JOIN CHI_TIET_DON_HANG ct ON ct.DON_HANG_ID = dh.ID
+             WHERE dh.ID = :order_id AND dh.NGUOI_DUNG_ID = :uid
+               AND dh.TRANG_THAI = 'DA_GIAO' AND ct.SAN_PHAM_ID = :product_id"
+        );
+        $itemStmt->execute([
+            ':order_id' => $orderId,
+            ':uid' => $uid,
+            ':product_id' => $productId,
+        ]);
+        if (!$itemStmt->fetchColumn()) {
+            throw new RuntimeException('Bạn chỉ có thể đánh giá sản phẩm thuộc đơn đã giao thành công.');
+        }
+
+        $reviewStmt = $pdo->prepare(
+            'SELECT ID FROM DANH_GIA
+             WHERE NGUOI_DUNG_ID = :uid AND DON_HANG_ID = :order_id AND SAN_PHAM_ID = :product_id'
+        );
+        $reviewStmt->execute([':uid' => $uid, ':order_id' => $orderId, ':product_id' => $productId]);
+        $reviewId = $reviewStmt->fetchColumn();
+
+        if ($reviewId) {
+            $pdo->prepare(
+                'UPDATE DANH_GIA SET SO_SAO = :rating, NOI_DUNG = :content,
+                 NGAY_TAO = SYSTIMESTAMP WHERE ID = :id'
+            )->execute([':rating' => $rating, ':content' => $content, ':id' => (int)$reviewId]);
+            set_flash('success', 'Đã cập nhật đánh giá cho sản phẩm.');
+        } else {
+            $pdo->prepare(
+                'INSERT INTO DANH_GIA (NGUOI_DUNG_ID, SAN_PHAM_ID, DON_HANG_ID, SO_SAO, NOI_DUNG)
+                 VALUES (:uid, :product_id, :order_id, :rating, :content)'
+            )->execute([
+                ':uid' => $uid, ':product_id' => $productId, ':order_id' => $orderId,
+                ':rating' => $rating, ':content' => $content,
+            ]);
+            set_flash('success', 'Cảm ơn bạn đã đánh giá sản phẩm!');
+        }
+    } catch (Throwable $e) {
+        set_flash('danger', $e->getMessage());
+    }
+    redirect('/orders/index.php#order-' . $orderId);
+}
+
 $ordersStmt = $pdo->prepare(
     "SELECT dh.*,
             tt.PHUONG_THUC, tt.TRANG_THAI AS TT_TRANG_THAI, tt.MA_GIAO_DICH,
@@ -57,6 +120,7 @@ $ordersStmt->execute([':uid' => $uid]);
 $orders = $ordersStmt->fetchAll();
 
 $itemsByOrder = [];
+$reviewsByOrderProduct = [];
 if (!empty($orders)) {
     $ids = array_map(fn($o) => (int)$o['ID'], $orders);
     $phs = [];
@@ -72,6 +136,17 @@ if (!empty($orders)) {
     $dStmt->execute($params);
     foreach ($dStmt->fetchAll() as $row) {
         $itemsByOrder[(int)$row['DON_HANG_ID']][] = $row;
+    }
+
+    if ($hasOrderReviewColumn) {
+        $reviewStmt = $pdo->prepare(
+            'SELECT DON_HANG_ID, SAN_PHAM_ID, SO_SAO, NOI_DUNG
+             FROM DANH_GIA WHERE NGUOI_DUNG_ID = :uid AND DON_HANG_ID IN (' . implode(',', $phs) . ')'
+        );
+        $reviewStmt->execute(array_merge([':uid' => $uid], $params));
+        foreach ($reviewStmt->fetchAll() as $review) {
+            $reviewsByOrderProduct[(int)$review['DON_HANG_ID']][(int)$review['SAN_PHAM_ID']] = $review;
+        }
     }
 }
 
@@ -104,7 +179,7 @@ require __DIR__ . '/../includes/header.php';
                 $sMeta = shipping_status_meta((string)($o['VC_TRANG_THAI'] ?? 'CHO_LAY_HANG'));
                 $oItems = $itemsByOrder[$oid] ?? [];
                 ?>
-                <div class="card order-card <?= $highlightId === $oid ? 'order-highlight' : '' ?>">
+                <div class="card order-card <?= $highlightId === $oid ? 'order-highlight' : '' ?>" id="order-<?= $oid ?>">
                     <div class="order-head">
                         <div>
                             <h3>Đơn hàng #<?= $oid ?></h3>
@@ -142,6 +217,7 @@ require __DIR__ . '/../includes/header.php';
                                     <th>Đơn giá</th>
                                     <th>Số lượng</th>
                                     <th>Thành tiền</th>
+                                    <?php if ($o['TRANG_THAI'] === 'DA_GIAO'): ?><th>Đánh giá</th><?php endif; ?>
                                 </tr>
                             </thead>
                             <tbody>
@@ -151,6 +227,24 @@ require __DIR__ . '/../includes/header.php';
                                         <td><?= format_vnd($it['DON_GIA']) ?> / <?= e($it['DON_VI']) ?></td>
                                         <td><?= format_qty($it['SO_LUONG']) ?></td>
                                         <td><strong><?= format_vnd($it['THANH_TIEN']) ?></strong></td>
+                                        <?php if ($o['TRANG_THAI'] === 'DA_GIAO' && $hasOrderReviewColumn): ?>
+                                            <?php $review = $reviewsByOrderProduct[$oid][(int)$it['SAN_PHAM_ID']] ?? null; ?>
+                                            <td>
+                                                <form method="post" class="order-review-form">
+                                                    <?= csrf_field() ?>
+                                                    <input type="hidden" name="action" value="review">
+                                                    <input type="hidden" name="order_id" value="<?= $oid ?>">
+                                                    <input type="hidden" name="product_id" value="<?= (int)$it['SAN_PHAM_ID'] ?>">
+                                                    <select name="so_sao" aria-label="Số sao">
+                                                        <?php for ($star = 5; $star >= 1; $star--): ?>
+                                                            <option value="<?= $star ?>" <?= $review && (int)$review['SO_SAO'] === $star ? 'selected' : '' ?>><?= $star ?> sao</option>
+                                                        <?php endfor; ?>
+                                                    </select>
+                                                    <textarea name="noi_dung" rows="2" placeholder="Nhận xét của bạn" required><?= e($review['NOI_DUNG'] ?? '') ?></textarea>
+                                                    <button type="submit" class="btn btn-sm btn-primary"><?= $review ? 'Cập nhật' : 'Đánh giá' ?></button>
+                                                </form>
+                                            </td>
+                                        <?php endif; ?>
                                     </tr>
                                 <?php endforeach; ?>
                             </tbody>

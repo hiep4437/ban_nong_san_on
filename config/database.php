@@ -10,8 +10,10 @@ define('DB_DRIVER', 'Oracle in OraDB23Home1');
 define('DB_HOST', 'localhost');
 define('DB_PORT', '1521');
 define('DB_SERVICE', 'FREEPDB1');
-define('DB_USER', 'blt_bannongsan');
-define('DB_PASS', '4437');
+define('DB_USER', 'nongsan');
+define('DB_PASS', '1234');
+// define('DB_USER', 'blt_bannongsan');
+// define('DB_PASS', '4437');
 
 /**
  * Returns a shared PDO connection to Oracle via ODBC (UTF-8).
@@ -72,6 +74,38 @@ function db_identity_sequence(PDO $pdo, string $table): string
         throw new RuntimeException("Không tìm thấy identity sequence cho bảng {$key}");
     }
     return $seqMap[$key];
+}
+
+/**
+ * Repairs an identity sequence after importing/restoring Oracle data.
+ *
+ * This is an administrative operation and must not run during normal web
+ * requests because ALTER TABLE requires a TM lock on the table. Run the
+ * migration in database/migrations when a data import/restore requires it.
+ *
+ * USER_SEQUENCES.LAST_NUMBER is the end of the cached range, not necessarily
+ * the value that will be returned by the next sequence call. Checking it can
+ * therefore miss a collision with an existing ID.
+ */
+function db_sync_identity_sequence_if_needed(PDO $pdo, string $table): void
+{
+    $tableName = strtoupper($table);
+    static $synced = [];
+    if (isset($synced[$tableName])) {
+        return;
+    }
+
+    $sequenceName = db_identity_sequence($pdo, $tableName);
+
+    // The identity sequence name is resolved above to ensure the table really
+    // has an identity column. Oracle then advances the identity past MAX(ID).
+    // This also handles cached sequence values that are not reflected by
+    // USER_SEQUENCES.LAST_NUMBER.
+    $pdo->exec(
+        'ALTER TABLE "' . $tableName .
+        '" MODIFY ID GENERATED AS IDENTITY (START WITH LIMIT VALUE)'
+    );
+    $synced[$tableName] = true;
 }
 
 /**

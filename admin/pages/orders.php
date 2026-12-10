@@ -50,7 +50,7 @@ $paging=admin_paginate($rows);
                     <div class="muted small">Thanh toán: <?= e($paymentMeta['label']) ?></div>
                 </td>
                 <td class="text-right"><button type="button" class="btn btn-sm btn-outline" data-modal-open="view-order-<?= (int)$o['ID'] ?>">Xem</button>
-                    <?php if (!$isEmployee): ?><button type="button" class="btn btn-sm btn-primary" data-modal-open="edit-order-<?= (int)$o['ID'] ?>">Cập nhật</button><?php endif; ?>
+                    <button type="button" class="btn btn-sm btn-primary" data-modal-open="edit-order-<?= (int)$o['ID'] ?>">Cập nhật</button>
                 </td>
             </tr>
         <?php endforeach;?>
@@ -75,7 +75,6 @@ $paging=admin_paginate($rows);
   </div>
  </div>
 </div>
-<?php if (!$isEmployee): ?>
 <div class="cms-modal" id="edit-order-<?= (int)$o['ID'] ?>" aria-hidden="true">
  <div class="cms-modal-dialog"><div class="cms-modal-header"><div><span class="cms-modal-kicker">Đơn hàng #<?= (int)$o['ID'] ?></span><h2>Cập nhật trạng thái</h2></div><button type="button" class="cms-modal-close" data-modal-close>&times;</button></div>
  <form method="post" class="cms-modal-body"><?= csrf_field()?><input type="hidden" name="action" value="update_order"><input type="hidden" name="order_id" value="<?= (int)$o['ID'] ?>">
@@ -90,5 +89,4 @@ $paging=admin_paginate($rows);
  </form>
  </div>
 </div>
-<?php endif; ?>
 <?php endforeach;?>

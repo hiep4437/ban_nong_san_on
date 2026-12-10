@@ -13,10 +13,7 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 require_once __DIR__ . '/../config/database.php';
-require_once __DIR__ . '/seed.php';
 require_once __DIR__ . '/cart_service.php';
-
-ensure_seeded_database();
 
 function e(?string $val): string
 {
