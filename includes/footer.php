@@ -26,7 +26,7 @@
             <p class="footer-meta">
                 Service: <code>FREEPDB1</code><br>
                 Schema: <code>RAUCU</code><br>
-                Hotline: 1900 6868 (07:00 – 21:00)
+                Hotline: một chín không không, một không không có (07:00 – 21:00)
             </p>
         </div>
     </div>

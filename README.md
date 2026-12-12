@@ -7,7 +7,7 @@ Website bán nông sản sạch xây dựng bằng PHP thuần kết nối trự
 - `includes/seed.php`: Tự động khởi tạo dữ liệu mẫu vào các bảng khi CSDL còn trống.
 - `includes/bootstrap.php`, `includes/cart_service.php`: Xác thực người dùng, CSRF, đồng bộ giỏ hàng (`GIO_HANG`, `CHI_TIET_GIO_HANG`) và tính tồn kho theo sản phẩm (`SAN_PHAM.TON_KHO`).
 - `index.php`: Trang chủ cửa hàng, lọc danh mục (`DANH_MUC`), tìm kiếm, sắp xếp.
-- `product.php`: Chi tiết sản phẩm, thông tin nhà cung cấp (`NHA_CUNG_CAP`) và đánh giá (`DANH_GIA`).
+- `product.php`: Chi tiết sản phẩm và đánh giá (`DANH_GIA`).
 - `cart.php`, `cart_action.php`: Giỏ hàng (hỗ trợ AJAX).
 - `checkout.php`: Thanh toán, chọn/lưu địa chỉ (`DIA_CHI`), trừ tồn kho trên `SAN_PHAM`, tạo `DON_HANG`, `CHI_TIET_DON_HANG`, `THANH_TOAN`, `VAN_CHUYEN`.
 - `orders.php`: Theo dõi đơn hàng và hủy đơn (hoàn lại tồn kho sản phẩm).

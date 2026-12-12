@@ -67,6 +67,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         set_flash('success', 'Đã đặt địa chỉ mặc định.');
         redirect('/profile/index.php');
     }
+
+    if ($action === 'delete_address') {
+        $addrId = (int)($_POST['addr_id'] ?? 0);
+        if ($addrId > 0) {
+            db_transaction(function (PDO $pdo) use ($uid, $addrId): void {
+                $pdo->prepare('UPDATE DON_HANG SET DIA_CHI_ID = NULL WHERE DIA_CHI_ID = :id AND NGUOI_DUNG_ID = :uid')
+                    ->execute([':id' => $addrId, ':uid' => $uid]);
+                $pdo->prepare('DELETE FROM DIA_CHI WHERE ID = :id AND NGUOI_DUNG_ID = :uid')
+                    ->execute([':id' => $addrId, ':uid' => $uid]);
+            });
+            set_flash('success', 'Đã xóa địa chỉ.');
+        }
+        redirect('/profile/index.php');
+    }
 }
 
 $addrStmt = $pdo->prepare('SELECT * FROM DIA_CHI WHERE NGUOI_DUNG_ID = :uid ORDER BY MAC_DINH DESC, ID DESC');
@@ -124,14 +138,22 @@ require __DIR__ . '/../includes/header.php';
                                 <?php endif; ?>
                                 <div class="muted small"><?= e($a['DIA_CHI_CHI_TIET']) ?>, <?= e($a['PHUONG_XA']) ?>, <?= e($a['QUAN_HUYEN']) ?>, <?= e($a['TINH_THANH']) ?></div>
                             </div>
-                            <?php if ($a['MAC_DINH'] !== 'Y'): ?>
-                                <form method="post">
+                            <div style="display:flex;gap:8px;align-items:center;">
+                                <?php if ($a['MAC_DINH'] !== 'Y'): ?>
+                                    <form method="post">
+                                        <?= csrf_field() ?>
+                                        <input type="hidden" name="action" value="set_default">
+                                        <input type="hidden" name="addr_id" value="<?= (int)$a['ID'] ?>">
+                                        <button type="submit" class="btn btn-sm btn-outline">Đặt mặc định</button>
+                                    </form>
+                                <?php endif; ?>
+                                <form method="post" onsubmit="return confirm('Bạn có chắc muốn xóa địa chỉ này?');">
                                     <?= csrf_field() ?>
-                                    <input type="hidden" name="action" value="set_default">
+                                    <input type="hidden" name="action" value="delete_address">
                                     <input type="hidden" name="addr_id" value="<?= (int)$a['ID'] ?>">
-                                    <button type="submit" class="btn btn-sm btn-outline">Đặt mặc định</button>
+                                    <button type="submit" class="btn btn-sm btn-danger">Xóa</button>
                                 </form>
-                            <?php endif; ?>
+                            </div>
                         </div>
                     <?php endforeach; ?>
                 </div>
