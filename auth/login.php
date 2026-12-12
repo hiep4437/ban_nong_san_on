@@ -28,16 +28,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Vui lòng nhập đầy đủ email và mật khẩu.';
     } else {
         $stmt = db()->prepare(
-            'SELECT ID, HO_TEN, MAT_KHAU, TRANG_THAI FROM NGUOI_DUNG WHERE LOWER(EMAIL) = LOWER(:email)'
+            'SELECT ID, HO_TEN, MAT_KHAU_HASH, TRANG_THAI FROM NGUOI_DUNG WHERE LOWER(EMAIL) = LOWER(:email)'
         );
         $stmt->execute([':email' => $email]);
         $user = $stmt->fetch();
 
-        if (!$user || $password !== (string)$user['MAT_KHAU']) {
+        $storedPassword = (string)($user['MAT_KHAU_HASH'] ?? '');
+        $validPassword = $user
+            && (password_verify($password, $storedPassword)
+                // Backward compatibility for old seed data saved before bcrypt was enabled.
+                || hash_equals($storedPassword, $password));
+
+        if (!$validPassword) {
             $error = 'Email hoặc mật khẩu không chính xác.';
         } elseif ($user['TRANG_THAI'] !== 'HOAT_DONG') {
             $error = 'Tài khoản này đang bị khóa. Vui lòng liên hệ quản trị viên.';
         } else {
+            if (!password_get_info($storedPassword)['algo']) {
+                db()->prepare('UPDATE NGUOI_DUNG SET MAT_KHAU_HASH = :hash WHERE ID = :id')
+                    ->execute([
+                        ':hash' => password_hash($password, PASSWORD_DEFAULT),
+                        ':id' => (int)$user['ID'],
+                    ]);
+            }
             login_user((int)$user['ID']);
             set_flash('success', "Chào mừng {$user['HO_TEN']} quay trở lại!");
             redirect($next);

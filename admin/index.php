@@ -46,6 +46,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $orderStatus = (string)($_POST['order_status'] ?? '');
             $paymentStatus = (string)($_POST['payment_status'] ?? '');
             $shippingStatus = (string)($_POST['shipping_status'] ?? '');
+
+            // Keep the order and shipping timelines consistent. The shipping
+            // table has no separate "DA_LAY_HANG" state; DANG_GIAO is the
+            // equivalent state after the carrier has picked up the order.
+            if ($orderStatus === 'DANG_GIAO') {
+                $shippingStatus = 'DANG_GIAO';
+            } elseif ($orderStatus === 'DA_GIAO') {
+                $shippingStatus = 'DA_GIAO';
+            }
+
             if (!in_array($orderStatus, ['CHO_XAC_NHAN','DA_XAC_NHAN','DANG_GIAO','DA_GIAO','DA_HUY'], true)
                 || !in_array($paymentStatus, ['CHO_THANH_TOAN','DA_THANH_TOAN','THAT_BAI'], true)
                 || !in_array($shippingStatus, ['CHO_LAY_HANG','DANG_GIAO','DA_GIAO','THAT_BAI'], true)) {
@@ -99,10 +109,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($password) < 6) {
                 throw new RuntimeException('Họ tên, email và mật khẩu chưa hợp lệ.');
             }
-            $pdo->prepare("INSERT INTO NGUOI_DUNG (HO_TEN, EMAIL, SO_DIEN_THOAI, MAT_KHAU, VAI_TRO, TRANG_THAI)
+            $pdo->prepare("INSERT INTO NGUOI_DUNG (HO_TEN, EMAIL, SO_DIEN_THOAI, MAT_KHAU_HASH, VAI_TRO, TRANG_THAI)
                            VALUES (:name, :email, :phone, :hash, :role, :status)")
                 ->execute([':name'=>$name, ':email'=>$email, ':phone'=>$phone ?: null,
-                           ':hash'=>$password, ':role'=>$roleValue, ':status'=>$status]);
+                           ':hash'=>password_hash($password, PASSWORD_DEFAULT), ':role'=>$roleValue, ':status'=>$status]);
             set_flash('success', 'Đã thêm tài khoản.');
             redirect('/admin/users/index.php');
         }
@@ -120,9 +130,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             if ($password !== '') {
                 $pdo->prepare('UPDATE NGUOI_DUNG SET HO_TEN=:name, EMAIL=:email, SO_DIEN_THOAI=:phone,
-                              MAT_KHAU=:hash, VAI_TRO=:role, TRANG_THAI=:status WHERE ID=:id')
+                              MAT_KHAU_HASH=:hash, VAI_TRO=:role, TRANG_THAI=:status WHERE ID=:id')
                     ->execute([':name'=>$name, ':email'=>$email, ':phone'=>$phone ?: null,
-                               ':hash'=>$password, ':role'=>$roleValue, ':status'=>$status, ':id'=>$id]);
+                               ':hash'=>password_hash($password, PASSWORD_DEFAULT), ':role'=>$roleValue, ':status'=>$status, ':id'=>$id]);
             } else {
                 $pdo->prepare('UPDATE NGUOI_DUNG SET HO_TEN=:name, EMAIL=:email, SO_DIEN_THOAI=:phone,
                               VAI_TRO=:role, TRANG_THAI=:status WHERE ID=:id')

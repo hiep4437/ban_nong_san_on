@@ -10,14 +10,9 @@ define('DB_DRIVER', 'Oracle in OraDB23Home1');
 define('DB_HOST', 'localhost');
 define('DB_PORT', '1521');
 define('DB_SERVICE', 'FREEPDB1');
-define('DB_USER', 'nongsan');
+define('DB_USER', 'raucu');
 define('DB_PASS', '1234');
-// define('DB_USER', 'blt_bannongsan');
-// define('DB_PASS', '4437');
 
-/**
- * Returns a shared PDO connection to Oracle via ODBC (UTF-8).
- */
 function db(): PDO
 {
     static $pdo = null;
