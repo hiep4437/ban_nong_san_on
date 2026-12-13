@@ -25,8 +25,24 @@ function get_or_create_user_cart_id(int $userId): int
         return (int)$cartId;
     }
 
-    $ins = $pdo->prepare('INSERT INTO GIO_HANG (NGUOI_DUNG_ID) VALUES (:uid)');
-    $ins->execute([':uid' => $userId]);
+    // The user/cart relationship is unique. If two requests create the cart
+    // concurrently, the losing request should reuse the cart created by the
+    // winner instead of failing with ORA-00001 on NGUOI_DUNG_ID.
+    try {
+        $ins = $pdo->prepare('INSERT INTO GIO_HANG (NGUOI_DUNG_ID) VALUES (:uid)');
+        $ins->execute([':uid' => $userId]);
+    } catch (PDOException $e) {
+        if ($e->getCode() !== '23000') {
+            throw $e;
+        }
+
+        $stmt->execute([':uid' => $userId]);
+        $cartId = $stmt->fetchColumn();
+        if ($cartId === false) {
+            throw $e;
+        }
+        return (int)$cartId;
+    }
     return db_last_insert_id($pdo, 'GIO_HANG');
 }
 

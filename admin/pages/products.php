@@ -22,7 +22,7 @@ admin_search_toolbar('products','Tìm tên, danh mục hoặc nhà cung cấp',[
  <div class="table-responsive"><table class="table cms-table"><thead><tr><th>Sản phẩm</th><th>Tồn kho</th><th>Giá</th><th>Trạng thái</th><th class="text-right">Thao tác</th></tr></thead><tbody>
  <?php foreach($paging['items'] as$p):?><tr>
  <td><strong><?= e($p['TEN'])?></strong><div class="muted small"><?= e($p['TEN_DANH_MUC'])?></div></td>
- <td><?= format_qty($p['TON_KHO'])?> <?= e($p['DON_VI'])?></td><td><strong><?= format_vnd($p['GIA_BAN'])?></strong></td>
+ <td><?= format_qty($p['TON_KHO'])?> <?= e($p['DON_VI'])?></td><td><span class="muted small">Nhập: <?= format_vnd($p['GIA_NHAP'])?></span><br><strong><?= format_vnd($p['GIA_BAN'])?></strong></td>
  <td><span class="badge <?= $p['TRANG_THAI']==='DANG_BAN'?'badge-success':'badge-secondary'?>"><?= e(db_value_label((string)$p['TRANG_THAI']))?></span></td>
  <td class="text-right"><button type="button" class="btn btn-sm btn-outline" data-modal-open="edit-product-<?= (int)$p['ID']?>">Sửa</button><form method="post" class="inline-delete-form" onsubmit="return confirm('Xóa sản phẩm này?')"><?= csrf_field()?><input type="hidden" name="action" value="delete_product"><input type="hidden" name="product_id" value="<?= (int)$p['ID']?>"><button class="btn btn-sm btn-danger">Xóa</button></form></td>
  </tr><?php endforeach;?>
@@ -33,6 +33,7 @@ admin_search_toolbar('products','Tìm tên, danh mục hoặc nhà cung cấp',[
 <form method="post" enctype="multipart/form-data" class="cms-modal-body"><?= csrf_field()?><input type="hidden" name="action" value="add_product"><div class="form-grid-2">
 <div class="form-group"><label>Tên sản phẩm</label><input name="ten" required></div><div class="form-group"><label>Danh mục</label><select name="danh_muc_id" required><?php foreach($categories as$c):?><option value="<?= (int)$c['ID']?>"><?= e($c['TEN'])?></option><?php endforeach;?></select></div>
 <div class="form-group"><label>Đơn vị</label><input name="don_vi" value="kg" required></div>
+<div class="form-group"><label>Giá nhập</label><input type="number" name="gia_nhap" min="1" step="500" required></div>
 <div class="form-group"><label>Giá bán</label><input type="number" name="gia_ban" min="1000" step="500" required></div>
 <div class="form-group"><label>Số lượng tồn kho</label><input type="number" name="ton_kho" min="0" step="0.5" value="0" required></div>
 <div class="form-group"><label>URL ảnh</label><input type="url" name="anh_url"></div>
@@ -45,6 +46,7 @@ admin_search_toolbar('products','Tìm tên, danh mục hoặc nhà cung cấp',[
 <div class="form-group"><label>Tên</label><input name="ten" value="<?= e($p['TEN'])?>" required></div>
 <div class="form-group"><label>Danh mục</label><select name="danh_muc_id"><?php foreach($categories as$c):?><option value="<?= (int)$c['ID']?>" <?= (int)$p['DANH_MUC_ID']===(int)$c['ID']?'selected':''?>><?= e($c['TEN'])?></option><?php endforeach;?></select></div>
 <div class="form-group"><label>Đơn vị</label><input name="don_vi" value="<?= e($p['DON_VI'])?>" required></div>
+<div class="form-group"><label>Giá nhập</label><input type="number" name="gia_nhap" value="<?= e($p['GIA_NHAP'])?>" min="1" step="500" required></div>
 <div class="form-group"><label>Giá bán</label><input type="number" name="gia_ban" value="<?= (int)$p['GIA_BAN']?>" required></div>
 <div class="form-group"><label>Số lượng tồn kho</label><input type="number" name="ton_kho" value="<?= e($p['TON_KHO'])?>" min="0" step="0.5" required></div>
 <div class="form-group"><label>Trạng thái</label><select name="trang_thai"><option value="DANG_BAN" <?= $p['TRANG_THAI']==='DANG_BAN'?'selected':''?>>Đang bán</option><option value="NGUNG_BAN" <?= $p['TRANG_THAI']==='NGUNG_BAN'?'selected':''?>>Ngừng bán</option></select></div>
