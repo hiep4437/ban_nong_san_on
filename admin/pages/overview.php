@@ -1,6 +1,5 @@
 <div class="kpi-grid admin-kpi-grid">
     <a class="kpi-card kpi-card-link" href="<?= e(app_url('/admin/reports/index.php')) ?>"><span class="kpi-label">Doanh thu đã thanh toán</span><strong class="kpi-val"><?= format_vnd($stats['paid_revenue']) ?></strong></a>
-    <a class="kpi-card kpi-card-link" href="<?= e(app_url('/admin/reports/index.php')) ?>"><span class="kpi-label">Lợi nhuận ước tính</span><strong class="kpi-val"><?= format_vnd($stats['paid_profit']) ?></strong></a>
     <a class="kpi-card kpi-card-link" href="<?= e(app_url('/admin/orders/index.php')) ?>"><span class="kpi-label">Tổng đơn hàng</span><strong class="kpi-val"><?= $stats['orders'] ?></strong></a>
     <a class="kpi-card kpi-card-link" href="<?= e(app_url('/admin/orders/index.php?filter=CHO_XAC_NHAN')) ?>"><span class="kpi-label">Đơn chờ xác nhận</span><strong class="kpi-val"><?= $stats['pending'] ?></strong></a>
     <a class="kpi-card kpi-card-link" href="<?= e(app_url('/admin/orders/index.php?payment=CHO_THANH_TOAN')) ?>"><span class="kpi-label">Thanh toán chờ đối soát</span><strong class="kpi-val"><?= $stats['pending_payment'] ?></strong></a>

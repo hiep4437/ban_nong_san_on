@@ -1,6 +1,6 @@
 <?php
 /**
- * Product detail page: images, supplier details, stock, add to cart, and reviews (DANH_GIA).
+ * Product detail page: images, stock, add to cart, and reviews (DANH_GIA).
  */
 
 declare(strict_types=1);
@@ -27,6 +27,77 @@ if (!$product) {
     redirect('/catalog/index.php');
 }
 
+$user = current_user();
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'save_review') {
+    verify_csrf();
+    if (!$user) {
+        set_flash('warning', 'Vui lòng đăng nhập để đánh giá sản phẩm.');
+        redirect('/auth/login.php?next=' . rawurlencode('/catalog/product.php?id=' . $id . '#reviews'));
+    }
+
+    $rating = filter_var($_POST['so_sao'] ?? null, FILTER_VALIDATE_INT);
+    $content = trim((string)($_POST['noi_dung'] ?? ''));
+    if ($rating === false || $rating < 1 || $rating > 5) {
+        set_flash('danger', 'Vui lòng chọn số sao từ 1 đến 5.');
+    } elseif (strlen($content) > 1000) {
+        set_flash('danger', 'Nội dung đánh giá không được vượt quá 1000 byte.');
+    } else {
+        try {
+            $userId = (int)$user['ID'];
+            $reviewContent = $content !== '' ? $content : null;
+            $updated = db_transaction(function (PDO $pdo) use ($id, $userId, $rating, $reviewContent): bool {
+                $existingStmt = $pdo->prepare(
+                    'SELECT ID FROM DANH_GIA WHERE NGUOI_DUNG_ID = :uid AND SAN_PHAM_ID = :product_id'
+                );
+                $existingStmt->execute([':uid' => $userId, ':product_id' => $id]);
+                $reviewId = $existingStmt->fetchColumn();
+
+                if ($reviewId === false) {
+                    $eligibleStmt = $pdo->prepare(
+                        "SELECT COUNT(*)
+                         FROM DON_HANG dh
+                         JOIN CHI_TIET_DON_HANG ct ON ct.DON_HANG_ID = dh.ID
+                         WHERE dh.NGUOI_DUNG_ID = :uid
+                           AND dh.TRANG_THAI = 'DA_GIAO'
+                           AND ct.SAN_PHAM_ID = :product_id"
+                    );
+                    $eligibleStmt->execute([':uid' => $userId, ':product_id' => $id]);
+                    if ((int)$eligibleStmt->fetchColumn() === 0) {
+                        throw new RuntimeException('Bạn chỉ có thể đánh giá sau khi đơn hàng có sản phẩm này được giao thành công.');
+                    }
+
+                    $pdo->prepare(
+                        'INSERT INTO DANH_GIA (NGUOI_DUNG_ID, SAN_PHAM_ID, SO_SAO, NOI_DUNG)
+                         VALUES (:uid, :product_id, :rating, :content)'
+                    )->execute([
+                        ':uid' => $userId,
+                        ':product_id' => $id,
+                        ':rating' => $rating,
+                        ':content' => $reviewContent,
+                    ]);
+                    return false;
+                }
+
+                $pdo->prepare(
+                    'UPDATE DANH_GIA
+                     SET SO_SAO = :rating, NOI_DUNG = :content, NGAY_TAO = SYSTIMESTAMP
+                     WHERE ID = :id AND NGUOI_DUNG_ID = :uid'
+                )->execute([
+                    ':rating' => $rating,
+                    ':content' => $reviewContent,
+                    ':id' => (int)$reviewId,
+                    ':uid' => $userId,
+                ]);
+                return true;
+            });
+            set_flash('success', $updated ? 'Đã cập nhật đánh giá.' : 'Cảm ơn bạn đã đánh giá sản phẩm!');
+        } catch (Throwable $e) {
+            set_flash('danger', $e->getMessage());
+        }
+    }
+    redirect('/catalog/product.php?id=' . $id . '#reviews');
+}
+
 $imgStmt = $pdo->prepare(
     "SELECT DUONG_DAN, LA_ANH_DAI_DIEN FROM ANH_SAN_PHAM WHERE SAN_PHAM_ID = :id ORDER BY LA_ANH_DAI_DIEN DESC, ID ASC"
 );
@@ -45,6 +116,31 @@ $revStmt = $pdo->prepare(
 );
 $revStmt->execute([':id' => $id]);
 $reviews = $revStmt->fetchAll();
+
+$myReview = null;
+$canReview = false;
+if ($user) {
+    $myReviewStmt = $pdo->prepare(
+        'SELECT SO_SAO, NOI_DUNG FROM DANH_GIA WHERE NGUOI_DUNG_ID = :uid AND SAN_PHAM_ID = :product_id'
+    );
+    $myReviewStmt->execute([':uid' => (int)$user['ID'], ':product_id' => $id]);
+    $myReview = $myReviewStmt->fetch() ?: null;
+
+    if ($myReview) {
+        $canReview = true;
+    } else {
+        $eligibleStmt = $pdo->prepare(
+            "SELECT COUNT(*)
+             FROM DON_HANG dh
+             JOIN CHI_TIET_DON_HANG ct ON ct.DON_HANG_ID = dh.ID
+             WHERE dh.NGUOI_DUNG_ID = :uid
+               AND dh.TRANG_THAI = 'DA_GIAO'
+               AND ct.SAN_PHAM_ID = :product_id"
+        );
+        $eligibleStmt->execute([':uid' => (int)$user['ID'], ':product_id' => $id]);
+        $canReview = (int)$eligibleStmt->fetchColumn() > 0;
+    }
+}
 
 $avgRating = 0.0;
 if (!empty($reviews)) {
@@ -129,7 +225,29 @@ require __DIR__ . '/../includes/header.php';
             <h2>⭐ Đánh giá từ khách hàng (<?= count($reviews) ?>)</h2>
         </div>
 
-        <p class="muted">Bạn có thể đánh giá sau khi đơn hàng được giao thành công. Hãy mở mục <a href="<?= e(app_url('/orders/index.php')) ?>">Đơn hàng của tôi</a> để gửi hoặc cập nhật đánh giá.</p>
+        <div class="review-form">
+            <?php if (!$user): ?>
+                <p class="muted">Đăng nhập để đánh giá sản phẩm sau khi đơn hàng được giao thành công.</p>
+                <a class="btn btn-outline" href="<?= e(app_url('/auth/login.php?next=' . rawurlencode('/catalog/product.php?id=' . $id . '#reviews'))) ?>">Đăng nhập để đánh giá</a>
+            <?php elseif (!$canReview): ?>
+                <p class="muted">Bạn có thể đánh giá sau khi đơn hàng có sản phẩm này được giao thành công.</p>
+            <?php else: ?>
+                <h3><?= $myReview ? 'Sửa đánh giá của bạn' : 'Viết đánh giá' ?></h3>
+                <form method="post" action="<?= e(app_url('/catalog/product.php?id=' . $id . '#reviews')) ?>">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="action" value="save_review">
+                    <label for="review-stars">Số sao</label>
+                    <select id="review-stars" name="so_sao" required>
+                        <?php for ($star = 5; $star >= 1; $star--): ?>
+                            <option value="<?= $star ?>" <?= $myReview && (int)$myReview['SO_SAO'] === $star ? 'selected' : '' ?>><?= $star ?> sao</option>
+                        <?php endfor; ?>
+                    </select>
+                    <label for="review-content">Nhận xét</label>
+                    <textarea id="review-content" name="noi_dung" rows="3" maxlength="1000" placeholder="Chia sẻ cảm nhận của bạn"><?= e($myReview['NOI_DUNG'] ?? '') ?></textarea>
+                    <button type="submit" class="btn btn-primary"><?= $myReview ? 'Cập nhật đánh giá' : 'Gửi đánh giá' ?></button>
+                </form>
+            <?php endif; ?>
+        </div>
 
         <div class="review-list">
             <?php if (empty($reviews)): ?>

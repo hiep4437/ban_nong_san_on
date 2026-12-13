@@ -189,16 +189,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $name=trim((string)($_POST['ten']??''));
             $category=(int)($_POST['danh_muc_id']??0);
             $unit=trim((string)($_POST['don_vi']??'kg'));
-            $cost=(float)($_POST['gia_nhap']??0);
             $price=(float)($_POST['gia_ban']??0);
             $stock=(float)($_POST['ton_kho']??0);
             $description=trim((string)($_POST['mo_ta']??'')) ?: null;
-            if($cost<=0) throw new RuntimeException('GiÃ¡ nháº­p pháº£i lá»›n hÆ¡n 0.');
             if($name===''||$category<=0||$price<=0||$stock<0) throw new RuntimeException('Thông tin sản phẩm chưa hợp lệ.');
-            db_transaction(function(PDO $pdo)use($name,$category,$unit,$cost,$price,$stock,$description):void{
-                $pdo->prepare("INSERT INTO SAN_PHAM(DANH_MUC_ID,TEN,MO_TA,DON_VI,GIA_NHAP,GIA_BAN,TON_KHO,TRANG_THAI)
-                               VALUES(:category,:name,:description,:unit,:cost,:price,:stock,'DANG_BAN')")
-                    ->execute([':category'=>$category,':name'=>$name,':description'=>$description,':unit'=>$unit,':cost'=>$cost,':price'=>$price,':stock'=>$stock]);
+            db_transaction(function(PDO $pdo)use($name,$category,$unit,$price,$stock,$description):void{
+                $pdo->prepare("INSERT INTO SAN_PHAM(DANH_MUC_ID,TEN,MO_TA,DON_VI,GIA_BAN,TON_KHO,TRANG_THAI)
+                               VALUES(:category,:name,:description,:unit,:price,:stock,'DANG_BAN')")
+                    ->execute([':category'=>$category,':name'=>$name,':description'=>$description,':unit'=>$unit,':price'=>$price,':stock'=>$stock]);
                 $id=db_last_insert_id($pdo,'SAN_PHAM');
                 $path=save_product_upload($_FILES['anh_upload']??[]);
                 if($path===null) $path=save_product_image_url(trim((string)($_POST['anh_url']??'')));
@@ -214,17 +212,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $name=trim((string)($_POST['ten']??''));
             $category=(int)($_POST['danh_muc_id']??0);
             $unit=trim((string)($_POST['don_vi']??'kg'));
-            $cost=(float)($_POST['gia_nhap']??0);
             $price=(float)($_POST['gia_ban']??0);
             $stock=(float)($_POST['ton_kho']??0);
             $status=(string)($_POST['trang_thai']??'DANG_BAN');
             $description=trim((string)($_POST['mo_ta']??'')) ?: null;
-            if($cost<=0) throw new RuntimeException('GiÃ¡ nháº­p pháº£i lá»›n hÆ¡n 0.');
             if($name===''||$category<=0||$price<=0||$stock<0) throw new RuntimeException('Thông tin sản phẩm chưa hợp lệ.');
             $pdo->prepare("UPDATE SAN_PHAM SET DANH_MUC_ID=:category,TEN=:name,MO_TA=:description,
-                           DON_VI=:unit,GIA_NHAP=:cost,GIA_BAN=:price,TON_KHO=:stock,TRANG_THAI=:status WHERE ID=:id")
+                           DON_VI=:unit,GIA_BAN=:price,TON_KHO=:stock,TRANG_THAI=:status WHERE ID=:id")
                 ->execute([':category'=>$category,':name'=>$name,':description'=>$description,
-                           ':unit'=>$unit,':cost'=>$cost,':price'=>$price,':stock'=>$stock,':status'=>$status,':id'=>$id]);
+                           ':unit'=>$unit,':price'=>$price,':stock'=>$stock,':status'=>$status,':id'=>$id]);
             $path=save_product_upload($_FILES['anh_upload']??[]);
             if($path===null) $path=save_product_image_url(trim((string)($_POST['anh_url']??'')));
             if($path!==null) db_transaction(function(PDO $pdo)use($id,$path):void{
@@ -263,9 +259,7 @@ $stats = [
     'pending_payment'=>(int)$pdo->query("SELECT COUNT(*) FROM THANH_TOAN WHERE TRANG_THAI='CHO_THANH_TOAN'")->fetchColumn(),
     'products'=>(int)$pdo->query("SELECT COUNT(*) FROM SAN_PHAM WHERE TRANG_THAI='DANG_BAN'")->fetchColumn(),
     'paid_revenue'=>(float)$pdo->query("SELECT NVL(SUM(dh.TONG_TIEN),0) FROM DON_HANG dh JOIN THANH_TOAN tt ON tt.DON_HANG_ID=dh.ID WHERE tt.TRANG_THAI='DA_THANH_TOAN'")->fetchColumn(),
-    'paid_cost'=>(float)$pdo->query("SELECT NVL(SUM(ct.SO_LUONG * sp.GIA_NHAP),0) FROM DON_HANG dh JOIN THANH_TOAN tt ON tt.DON_HANG_ID=dh.ID JOIN CHI_TIET_DON_HANG ct ON ct.DON_HANG_ID=dh.ID JOIN SAN_PHAM sp ON sp.ID=ct.SAN_PHAM_ID WHERE tt.TRANG_THAI='DA_THANH_TOAN'")->fetchColumn(),
 ];
-$stats['paid_profit']=$stats['paid_revenue']-$stats['paid_cost'];
 
 function admin_page_number(): int
 {

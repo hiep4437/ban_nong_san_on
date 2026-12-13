@@ -11,6 +11,7 @@ $flashes = get_flashes();
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= e($pageTitle) ?></title>
+    <link rel="icon" type="image/png" href="<?= e(app_url('/assets/img/logo.png')) ?>">
     <link rel="preconnect" href="<?= e(app_url('https://fonts.googleapis.com')) ?>">
     <link rel="preconnect" href="<?= e(app_url('https://fonts.gstatic.com')) ?>" crossorigin>
     <link href="<?= e(app_url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap')) ?>" rel="stylesheet">
@@ -28,11 +29,7 @@ $flashes = get_flashes();
     <nav class="navbar">
         <div class="container nav-inner">
             <a href="<?= e(app_url('/index.php')) ?>" class="brand">
-                <span class="brand-logo"><i class="fa-solid fa-seedling"></i></span>
-                <span>
-                    <strong>Nông Sản Xanh</strong>
-                    <small>Từ nông trại đến bàn ăn</small>
-                </span>
+                <img class="brand-logo-image" src="<?= e(app_url('/assets/img/logo.png')) ?>" alt="Nông Sản Xanh">
             </a>
 
             <button class="nav-toggle" type="button" aria-label="Mở menu" onclick="document.querySelector('.nav-links').classList.toggle('open')"><i class="fa-solid fa-bars"></i></button>

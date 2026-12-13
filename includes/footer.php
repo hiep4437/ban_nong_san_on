@@ -4,8 +4,7 @@
     <div class="container footer-grid">
         <div>
             <div class="brand footer-brand">
-                <span class="brand-logo"><i class="fa-solid fa-seedling"></i></span>
-                <strong>Nông Sản Xanh</strong>
+                <img class="brand-logo-image" src="<?= e(app_url('/assets/img/logo.png')) ?>" alt="Nông Sản Xanh">
             </div>
             <p class="footer-desc">
                 Sàn thương mại nông sản sạch trực tiếp từ các hợp tác xã Đà Lạt, Tây Nguyên và Đồng bằng sông Cửu Long.

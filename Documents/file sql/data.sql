@@ -1,3 +1,4 @@
+SET SQLBLANKLINES ON
 -- CẢNH BÁO: Script xóa dữ liệu cũ trong 12 bảng trước khi nạp dữ liệu mẫu.
 DELETE FROM DANH_GIA;
 DELETE FROM VAN_CHUYEN;

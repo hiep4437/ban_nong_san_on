@@ -1,6 +1,6 @@
 <?php
 /**
- * Storefront homepage: product catalog, category filters, search, sorting, and featured farms.
+ * Storefront homepage: product catalog, search, sorting, and a product transparency showcase.
  */
 
 declare(strict_types=1);
@@ -12,6 +12,7 @@ $pdo = db();
 $search = trim((string)($_GET['q'] ?? ''));
 $catId = (int)($_GET['cat'] ?? 0);
 $sort = (string)($_GET['sort'] ?? 'newest');
+$perPage = 9;
 
 $categories = $pdo->query(
     "SELECT dm.ID, dm.TEN, dm.MO_TA,
@@ -42,6 +43,15 @@ $orderBy = match ($sort) {
     default      => 'sp.NGAY_TAO DESC, sp.ID DESC',
 };
 
+$countStmt = $pdo->prepare(
+    'SELECT COUNT(*) FROM SAN_PHAM sp WHERE ' . implode(' AND ', $where)
+);
+$countStmt->execute($params);
+$totalProducts = (int)$countStmt->fetchColumn();
+$totalPages = max(1, (int)ceil($totalProducts / $perPage));
+$currentPage = min(max(1, (int)($_GET['page'] ?? 1)), $totalPages);
+$offset = ($currentPage - 1) * $perPage;
+
 $sql = "SELECT sp.ID, sp.TEN, sp.MO_TA, sp.DON_VI, sp.GIA_BAN,
                dm.ID AS DANH_MUC_ID, dm.TEN AS TEN_DANH_MUC,
                (SELECT MAX(a.DUONG_DAN) FROM ANH_SAN_PHAM a WHERE a.SAN_PHAM_ID = sp.ID AND a.LA_ANH_DAI_DIEN = 'Y') AS ANH_URL,
@@ -51,11 +61,29 @@ $sql = "SELECT sp.ID, sp.TEN, sp.MO_TA, sp.DON_VI, sp.GIA_BAN,
         FROM SAN_PHAM sp
         JOIN DANH_MUC dm ON dm.ID = sp.DANH_MUC_ID
         WHERE " . implode(' AND ', $where) . "
-        ORDER BY " . $orderBy;
+        ORDER BY " . $orderBy . "
+        OFFSET :row_offset ROWS FETCH NEXT :page_size ROWS ONLY";
 
 $stmt = $pdo->prepare($sql);
-$stmt->execute($params);
+$stmt->execute(array_merge($params, [
+    ':row_offset' => $offset,
+    ':page_size' => $perPage,
+]));
 $products = $stmt->fetchAll();
+$traceProduct = $products[0] ?? null;
+$paginationUrl = static function (int $targetPage) use ($search, $catId, $sort): string {
+    $query = ['page' => $targetPage];
+    if ($search !== '') {
+        $query['q'] = $search;
+    }
+    if ($catId > 0) {
+        $query['cat'] = $catId;
+    }
+    if ($sort !== 'newest') {
+        $query['sort'] = $sort;
+    }
+    return app_url('/index.php') . '?' . http_build_query($query) . '#catalog';
+};
 
 $pageTitle = 'Nông Sản Xanh — Chợ Nông Sản Sạch Trực Tuyến';
 $activeNav = 'home';
@@ -78,7 +106,7 @@ require __DIR__ . '/../includes/header.php';
         </div>
         <div class="hero-stats-card">
             <div class="stat-item">
-                <strong><?= count($products) ?>+</strong>
+                <strong><?= $totalProducts ?>+</strong>
                 <span>Mặt hàng tươi mới</span>
             </div>
             <div class="stat-item">
@@ -107,7 +135,7 @@ require __DIR__ . '/../includes/header.php';
                 <a href="<?= e(app_url('/index.php')) ?><?= $search !== '' ? '?q=' . urlencode($search) : '' ?>"
                    class="<?= $catId === 0 ? 'active' : '' ?>">
                     <span><i class="fa-solid fa-border-all"></i> Tất cả</span>
-                    <b><?= count($products) ?></b>
+                    <b><?= $totalProducts ?></b>
                 </a>
                 <?php foreach ($categories as $cat): ?>
                     <a href="<?= e(app_url('/index.php')) ?>?cat=<?= (int)$cat['ID'] ?><?= $search !== '' ? '&q=' . urlencode($search) : '' ?>&sort=<?= urlencode($sort) ?>"
@@ -196,16 +224,144 @@ require __DIR__ . '/../includes/header.php';
                 </article>
             <?php endforeach; ?>
         </div>
+                <div class="catalog-pagination-wrap">
+                    <p class="catalog-pagination-summary">
+                        Hiển thị <?= $offset + 1 ?>–<?= $offset + count($products) ?> trong <?= $totalProducts ?> sản phẩm
+                    </p>
+                    <?php if ($totalPages > 1): ?>
+                        <?php
+                        $pageWindowStart = max(1, min($currentPage - 2, $totalPages - 4));
+                        $pageWindowEnd = min($totalPages, $pageWindowStart + 4);
+                        ?>
+                        <nav class="catalog-pagination" aria-label="Phân trang sản phẩm">
+                            <?php if ($currentPage > 1): ?>
+                                <a href="<?= e($paginationUrl($currentPage - 1)) ?>" aria-label="Trang trước">
+                                    <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+                                </a>
+                            <?php else: ?>
+                                <span class="disabled" aria-disabled="true">
+                                    <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+                                </span>
+                            <?php endif; ?>
+
+                            <?php if ($pageWindowStart > 1): ?>
+                                <a href="<?= e($paginationUrl(1)) ?>">1</a>
+                                <?php if ($pageWindowStart > 2): ?>
+                                    <span class="pagination-ellipsis" aria-hidden="true">…</span>
+                                <?php endif; ?>
+                            <?php endif; ?>
+
+                            <?php for ($pageNumber = $pageWindowStart; $pageNumber <= $pageWindowEnd; $pageNumber++): ?>
+                                <a href="<?= e($paginationUrl($pageNumber)) ?>"
+                                   class="<?= $pageNumber === $currentPage ? 'active' : '' ?>"
+                                   <?= $pageNumber === $currentPage ? 'aria-current="page"' : '' ?>>
+                                    <?= $pageNumber ?>
+                                </a>
+                            <?php endfor; ?>
+
+                            <?php if ($pageWindowEnd < $totalPages): ?>
+                                <?php if ($pageWindowEnd < $totalPages - 1): ?>
+                                    <span class="pagination-ellipsis" aria-hidden="true">…</span>
+                                <?php endif; ?>
+                                <a href="<?= e($paginationUrl($totalPages)) ?>"><?= $totalPages ?></a>
+                            <?php endif; ?>
+
+                            <?php if ($currentPage < $totalPages): ?>
+                                <a href="<?= e($paginationUrl($currentPage + 1)) ?>" aria-label="Trang sau">
+                                    <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+                                </a>
+                            <?php else: ?>
+                                <span class="disabled" aria-disabled="true">
+                                    <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+                                </span>
+                            <?php endif; ?>
+                        </nav>
+                    <?php endif; ?>
+                </div>
     <?php endif; ?>
         </div>
     </div>
 </section>
 
-<section class="farms-section" id="farms">
-    <div class="container">
-        <div class="section-head">
-            <h2>Truy xuất nguồn gốc</h2>
-            <p>Mỗi sản phẩm được kiểm soát tồn kho và thông tin rõ ràng trước khi đến tay khách hàng.</p>
+<section class="farms-section traceability-section" id="farms">
+    <div class="container traceability-layout">
+        <div class="traceability-copy">
+            <span class="traceability-kicker"><i class="fa-solid fa-leaf" aria-hidden="true"></i> MINH BẠCH TRONG TỪNG BƯỚC</span>
+            <h2>Truy xuất nguồn gốc <span>An tâm khi chọn mua</span></h2>
+            <p class="traceability-intro">
+                Xem thông tin sản phẩm, kiểm tra tồn kho trước khi đặt và theo dõi đơn hàng sau khi mua — tất cả đều rõ ràng ngay trên website.
+            </p>
+            <a class="btn btn-primary traceability-cta" href="#catalog">
+                Khám phá nông sản <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+            </a>
+
+            <ol class="traceability-steps">
+                <li>
+                    <span class="trace-step-number">01</span>
+                    <div>
+                        <strong>Thông tin dễ kiểm tra</strong>
+                        <p>Giá bán, đơn vị, danh mục và đánh giá được hiển thị trên trang sản phẩm.</p>
+                    </div>
+                </li>
+                <li>
+                    <span class="trace-step-number">02</span>
+                    <div>
+                        <strong>Tồn kho được xác nhận</strong>
+                        <p>Số lượng còn được đối chiếu khi thêm vào giỏ và khi đặt hàng.</p>
+                    </div>
+                </li>
+                <li>
+                    <span class="trace-step-number">03</span>
+                    <div>
+                        <strong>Theo dõi đơn hàng</strong>
+                        <p>Cập nhật trạng thái thanh toán và vận chuyển trong tài khoản của bạn.</p>
+                    </div>
+                </li>
+            </ol>
+        </div>
+
+        <div class="traceability-visual">
+            <div class="traceability-orbit traceability-orbit-one" aria-hidden="true"></div>
+            <div class="traceability-orbit traceability-orbit-two" aria-hidden="true"></div>
+            <span class="traceability-visual-label"><i class="fa-solid fa-seedling" aria-hidden="true"></i> TỪ SẢN PHẨM ĐẾN ĐƠN HÀNG</span>
+
+            <?php if ($traceProduct): ?>
+                <a class="trace-product-card" href="<?= e(app_url('/catalog/product.php?id=' . (int)$traceProduct['ID'])) ?>">
+                    <div class="trace-product-heading">
+                        <span>THÔNG TIN SẢN PHẨM</span>
+                        <span class="trace-product-stock <?= (float)$traceProduct['TON_KHO'] > 0 ? 'available' : 'unavailable' ?>">
+                            <i class="fa-solid fa-circle" aria-hidden="true"></i>
+                            <?= (float)$traceProduct['TON_KHO'] > 0 ? 'Còn hàng' : 'Tạm hết' ?>
+                        </span>
+                    </div>
+                    <div class="trace-product-main">
+                        <img src="<?= e(public_asset_path($traceProduct['ANH_URL'] ?: 'uploads/products/product-05.jpg')) ?>"
+                             alt="<?= e($traceProduct['TEN']) ?>">
+                        <div class="trace-product-details">
+                            <span class="trace-product-category"><?= e($traceProduct['TEN_DANH_MUC']) ?></span>
+                            <h3><?= e($traceProduct['TEN']) ?></h3>
+                            <strong class="trace-product-price"><?= format_vnd($traceProduct['GIA_BAN']) ?><small> / <?= e($traceProduct['DON_VI']) ?></small></strong>
+                        </div>
+                    </div>
+                    <div class="trace-product-footer">
+                        <span><i class="fa-solid fa-box" aria-hidden="true"></i> Còn <?= format_qty($traceProduct['TON_KHO']) ?> <?= e($traceProduct['DON_VI']) ?></span>
+                        <?php if ((int)$traceProduct['SO_DANH_GIA'] > 0): ?>
+                            <span><i class="fa-solid fa-star" aria-hidden="true"></i> <?= number_format((float)$traceProduct['DIEM_TB'], 1) ?></span>
+                        <?php endif; ?>
+                    </div>
+                </a>
+            <?php else: ?>
+                <div class="trace-product-card trace-product-empty">
+                    <i class="fa-solid fa-basket-shopping" aria-hidden="true"></i>
+                    <strong>Sản phẩm đang được cập nhật</strong>
+                    <span>Thông tin sẽ hiển thị tại đây khi có sản phẩm đang bán.</span>
+                </div>
+            <?php endif; ?>
+
+            <div class="traceability-stamp">
+                <span class="traceability-stamp-icon"><i class="fa-solid fa-check" aria-hidden="true"></i></span>
+                <span><strong>Rõ ràng từng bước</strong><small>Tồn kho · Đơn hàng · Vận chuyển</small></span>
+            </div>
         </div>
     </div>
 </section>
